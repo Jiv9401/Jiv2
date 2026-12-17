@@ -25,6 +25,10 @@ import type {
   SareeReelConfig,
 } from "@/types/database";
 import { AdminToggle } from "@/components/admin/AdminToggle";
+import {
+  notifyStorefrontUpdated,
+  useStorefrontConfig,
+} from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
 import { safeClientMediaSrc } from "@/lib/security/client-url";
 import { cn } from "@/lib/utils";
@@ -60,6 +64,7 @@ export function AdminHomeBuilderSection({
   onRefresh,
 }: AdminHomeBuilderSectionProps) {
   const { settings, collections } = data;
+  const { refreshConfig } = useStorefrontConfig();
   const [subTab, setSubTab] = useState<HomeBuilderSubTab>("sections");
 
   const [saving, setSaving] = useState(false);
@@ -147,7 +152,8 @@ export function AdminHomeBuilderSection({
         throw new Error(body?.error ?? "Failed to update Home Builder settings.");
       }
       setFeedback(successMessage);
-      await onRefresh();
+      notifyStorefrontUpdated("home-builder");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error
@@ -289,6 +295,10 @@ export function AdminHomeBuilderSection({
         0,
         Number(policy.refund_processing_days) || 0
       ),
+      support_whatsapp:
+        policy.support_whatsapp.trim() || "+91 98200 11223",
+      last_updated_label:
+        policy.last_updated_label.trim() || "December 2026",
       free_exchange_note: freeExchangeActive
         ? policy.free_exchange_note.trim() ||
           "Complimentary one-time insured exchange within India."
@@ -388,6 +398,8 @@ export function AdminHomeBuilderSection({
 
         <Link
           href="/"
+          prefetch={false}
+          onClick={() => notifyStorefrontUpdated("preview")}
           className="inline-flex min-h-10 items-center gap-1.5 border border-[#461D28] bg-[#FCF9F3] px-4 py-2 text-xs font-semibold tracking-[0.12em] text-[#461D28] uppercase transition-colors hover:bg-[#461D28] hover:text-[#F8EDDA]"
         >
           <span>Preview Live Home</span>
@@ -887,6 +899,8 @@ export function AdminHomeBuilderSection({
               </div>
               <Link
                 href="/exchange-and-returns"
+                prefetch={false}
+                onClick={() => notifyStorefrontUpdated("policy")}
                 className="inline-flex min-h-10 items-center gap-1.5 border border-[#461D28] bg-[#FCF9F3] px-3.5 py-2 text-xs font-semibold text-[#461D28] uppercase hover:bg-[#461D28] hover:text-[#F8EDDA]"
               >
                 <span>View Policy Page</span>

@@ -78,3 +78,4 @@ grant usage, select on all sequences in schema public to authenticated;
 
 -- 5. Ask PostgREST to reload schema cache
 notify pgrst, 'reload schema';
+git commit -m "Initial commit"

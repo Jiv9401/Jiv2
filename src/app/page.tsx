@@ -1,9 +1,15 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import {
-  getPublicCollections,
   getPublicProducts,
   getPublicSiteSettings,
 } from "@/lib/data/public-catalog";
+import {
+  getCollections,
+  getProducts,
+  getSiteSettings,
+} from "@/lib/data/store";
 import { ScrollProgressBar } from "@/components/storefront/ScrollProgressBar";
 import { SeasonalBanner } from "@/components/storefront/SeasonalBanner";
 import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
@@ -65,11 +71,34 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function HomePage() {
+function HomeLoadingFallback() {
+  return (
+    <div className="flex min-h-screen flex-col bg-[#FCF9F3] text-[#2D2020]">
+      <StorefrontHeader />
+      <main className="flex-1">
+        <div className="min-h-[82svh] w-full animate-pulse bg-[#31121B]" />
+        <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="aspect-[3/4] animate-pulse bg-[#F3EADD]"
+              />
+            ))}
+          </div>
+        </div>
+      </main>
+      <StorefrontFooter />
+    </div>
+  );
+}
+
+async function HomeLiveShell() {
+  await connection();
   const [settings, collections, products] = await Promise.all([
-    getPublicSiteSettings(),
-    getPublicCollections(),
-    getPublicProducts(),
+    getSiteSettings(),
+    getCollections(),
+    getProducts(),
   ]);
 
   return (
@@ -90,5 +119,13 @@ export default async function HomePage() {
       </main>
       <StorefrontFooter />
     </div>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <Suspense fallback={<HomeLoadingFallback />}>
+      <HomeLiveShell />
+    </Suspense>
   );
 }

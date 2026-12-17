@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import {
-  getPublicProducts,
-  getPublicSiteSettings,
-} from "@/lib/data/public-catalog";
+import { connection } from "next/server";
+import { getProducts, getSiteSettings } from "@/lib/data/store";
 import { SeasonalBanner } from "@/components/storefront/SeasonalBanner";
 import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
@@ -15,7 +13,6 @@ import {
   buildCollectionJsonLd,
   DEFAULT_SEO_KEYWORDS,
 } from "@/lib/seo/metadata";
-import type { Product } from "@/types/database";
 
 const ARCHIVE_DESCRIPTION =
   "Every loom-authenticated saree in the JIV FASHION archive—from 280-hour Varanasi kadhua brocades to korvai Kanjeevarams and featherweight hand-painted organzas.";
@@ -58,14 +55,17 @@ function CollectionsLoadingFallback() {
   );
 }
 
-async function CollectionsGalleryContent({
-  products,
+async function CollectionsLiveShell({
   searchParams,
 }: {
-  products: Product[];
   searchParams: Promise<{ q?: string | string[] }>;
 }) {
-  const resolvedSearchParams = await searchParams;
+  await connection();
+  const [settings, products, resolvedSearchParams] = await Promise.all([
+    getSiteSettings(),
+    getProducts(),
+    searchParams,
+  ]);
   const rawQuery = Array.isArray(resolvedSearchParams.q)
     ? resolvedSearchParams.q[0]
     : resolvedSearchParams.q;
@@ -74,28 +74,6 @@ async function CollectionsGalleryContent({
     typeof rawQuery === "string"
       ? rawQuery.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 120)
       : "";
-
-  return (
-    <CollectionGalleryClient
-      key={searchQuery}
-      title="All Heritage Weaves"
-      subtitle="The Complete Archive"
-      description={ARCHIVE_DESCRIPTION}
-      products={products}
-      initialSearchQuery={searchQuery}
-    />
-  );
-}
-
-export default async function CollectionsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string | string[] }>;
-}) {
-  const [settings, products] = await Promise.all([
-    getPublicSiteSettings(),
-    getPublicProducts(),
-  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FCF9F3] text-[#2D2020]">
@@ -117,14 +95,38 @@ export default async function CollectionsPage({
       <SeasonalBanner announcementText={settings.announcement_text} />
       <StorefrontHeader />
       <main className="flex-1">
-        <Suspense fallback={<CollectionsLoadingFallback />}>
-          <CollectionsGalleryContent
-            products={products}
-            searchParams={searchParams}
-          />
-        </Suspense>
+        <CollectionGalleryClient
+          key={searchQuery}
+          title="All Heritage Weaves"
+          subtitle="The Complete Archive"
+          description={ARCHIVE_DESCRIPTION}
+          products={products}
+          initialSearchQuery={searchQuery}
+        />
       </main>
       <StorefrontFooter />
     </div>
+  );
+}
+
+export default function CollectionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string | string[] }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-[#FCF9F3] text-[#2D2020]">
+          <StorefrontHeader />
+          <main className="flex-1">
+            <CollectionsLoadingFallback />
+          </main>
+          <StorefrontFooter />
+        </div>
+      }
+    >
+      <CollectionsLiveShell searchParams={searchParams} />
+    </Suspense>
   );
 }

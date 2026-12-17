@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import {
   AlertCircle,
@@ -19,6 +21,7 @@ import type { ExchangeReturnPolicy } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { safeClientHref, safeEmailHref } from "@/lib/security/client-url";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { formatINR } from "@/lib/utils";
 
 export interface ExchangeReturnPolicyViewProps {
@@ -38,9 +41,15 @@ function buildWhatsAppHref(rawNumber: string): string {
 }
 
 export function ExchangeReturnPolicyView({
-  policy,
-  freeShippingThresholdInr,
+  policy: initialPolicy,
+  freeShippingThresholdInr: initialFreeShippingThresholdInr,
 }: ExchangeReturnPolicyViewProps) {
+  const { config } = useStorefrontConfig();
+  const policy = config.loaded ? config.exchange_policy : initialPolicy;
+  const freeShippingThresholdInr = config.loaded
+    ? config.free_shipping_threshold_inr
+    : initialFreeShippingThresholdInr;
+
   const whatsappHref = safeClientHref(
     buildWhatsAppHref(policy.support_whatsapp),
     "https://wa.me/"

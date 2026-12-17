@@ -14,6 +14,10 @@ import { SEASONAL_THEME_MANIFESTS } from "@/themes/registry";
 import type { SeasonalThemeId } from "@/themes/types";
 import type { StoreConfig } from "@/types/database";
 import { AdminToggle } from "@/components/admin/AdminToggle";
+import {
+  notifyStorefrontUpdated,
+  useStorefrontConfig,
+} from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +38,7 @@ export function AdminBrandingThemeSection({
   onRefresh,
 }: AdminBrandingThemeSectionProps) {
   const { settings } = data;
+  const { refreshConfig } = useStorefrontConfig();
   const storeConfig = settings.store_config;
 
   const [activatingThemeId, setActivatingThemeId] =
@@ -91,7 +96,8 @@ export function AdminBrandingThemeSection({
       setFeedback(
         `${SEASONAL_THEME_MANIFESTS[themeId].name} theme activated on storefront.`
       );
-      await onRefresh();
+      notifyStorefrontUpdated("theme");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to switch seasonal theme."
@@ -165,7 +171,8 @@ export function AdminBrandingThemeSection({
         );
       }
       setFeedback("Branding, social links, languages, and SEO metadata saved.");
-      await onRefresh();
+      notifyStorefrontUpdated("branding");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error

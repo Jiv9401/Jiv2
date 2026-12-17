@@ -1,20 +1,30 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import type { SeasonalThemeId } from "@/themes/types";
 
 /**
- * Syncs the server-rendered `settings.active_theme_id` into ThemeEngineProvider
- * without suppressing subsequent Admin theme updates via module-level state.
+ * Applies the initial SSR `themeId` before client config loads, without ever
+ * reverting live theme updates fetched by StorefrontConfigProvider.
  */
 export function ThemeSync({ themeId }: { themeId: SeasonalThemeId }) {
   const { activeThemeId, setSeasonalTheme } = useSeasonalTheme();
+  const { config } = useStorefrontConfig();
+  const lastAppliedPropRef = useRef<SeasonalThemeId | null>(null);
 
   useEffect(() => {
-    if (!themeId || themeId === activeThemeId) return;
-    void setSeasonalTheme(themeId);
-  }, [themeId, activeThemeId, setSeasonalTheme]);
+    if (!themeId) return;
+    // Once StorefrontConfigProvider has fetched fresh /api/storefront/config, let it own the active theme.
+    if (config.loaded) return;
+    if (lastAppliedPropRef.current === themeId) return;
+    lastAppliedPropRef.current = themeId;
+
+    if (themeId !== activeThemeId) {
+      void setSeasonalTheme(themeId);
+    }
+  }, [themeId, config.loaded, activeThemeId, setSeasonalTheme]);
 
   return null;
 }

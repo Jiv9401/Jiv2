@@ -18,6 +18,7 @@ import {
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import type { Product, ProductVariant } from "@/types/database";
 import { safeClientMediaSrc } from "@/lib/security/client-url";
+import { notifyStorefrontUpdated } from "@/components/storefront/StorefrontConfigProvider";
 import { formatINR } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 
@@ -238,6 +239,11 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     Record<string, { price_inr: string; stock_qty: string }>
   >({});
   const [savingQuickKey, setSavingQuickKey] = useState<string | null>(null);
+  const [seedingCatalog, setSeedingCatalog] = useState(false);
+  const [showNewColForm, setShowNewColForm] = useState(false);
+  const [newColName, setNewColName] = useState("");
+  const [newColSubtitle, setNewColSubtitle] = useState("");
+  const [creatingCol, setCreatingCol] = useState(false);
   const [catalogFeedback, setCatalogFeedback] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
@@ -380,6 +386,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
       setCatalogFeedback(
         `Updated ${variant.sku} (${variant.color_name}) — ${formatINR(nextPrice)}, ${Math.floor(nextStock)} in stock.`
       );
+      notifyStorefrontUpdated("catalog");
       await onRefresh();
     } catch (err) {
       setCatalogError(
@@ -391,10 +398,81 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   }
 
   function openNewModal() {
-    const defaultCol = data.collections[0]?.id ?? "col-bridal";
+    if (data.collections.length === 0) {
+      setCatalogError(
+        "Create a collection or import the default heritage catalog first so your new saree has a valid collection."
+      );
+      return;
+    }
+    const defaultCol = data.collections[0].id;
     setDraft(productToDraft(null, defaultCol));
     setModalError(null);
     setModalOpen(true);
+  }
+
+  async function handleSeedCatalog() {
+    setSeedingCatalog(true);
+    setCatalogError(null);
+    setCatalogFeedback(null);
+    try {
+      const res = await fetch("/api/admin/catalog/seed", { method: "POST" });
+      const body = (await res.json().catch(() => null)) as {
+        collectionsCount?: number;
+        productsCount?: number;
+        couponsCount?: number;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(body?.error ?? "Failed to import heritage catalog.");
+      }
+      setCatalogFeedback(
+        `Imported ${body?.collectionsCount ?? 5} collections, ${body?.productsCount ?? 6} heritage sarees, and ${body?.couponsCount ?? 2} coupons into Supabase.`
+      );
+      notifyStorefrontUpdated("catalog");
+      await onRefresh();
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "Failed to import catalog."
+      );
+    } finally {
+      setSeedingCatalog(false);
+    }
+  }
+
+  async function handleCreateCollection(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!newColName.trim()) return;
+    setCreatingCol(true);
+    setCatalogError(null);
+    setCatalogFeedback(null);
+    try {
+      const res = await fetch("/api/admin/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newColName.trim(),
+          subtitle: newColSubtitle.trim(),
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(body?.error ?? "Failed to create collection.");
+      }
+      setCatalogFeedback(`Collection "${newColName.trim()}" created.`);
+      setNewColName("");
+      setNewColSubtitle("");
+      setShowNewColForm(false);
+      notifyStorefrontUpdated("catalog");
+      await onRefresh();
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "Failed to create collection."
+      );
+    } finally {
+      setCreatingCol(false);
+    }
   }
 
   function openEditModal(product: Product) {
@@ -509,6 +587,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
           ? `Saved changes to "${payload.title}".`
           : `Added "${payload.title}" to the handloom catalog.`
       );
+      notifyStorefrontUpdated("catalog");
       await onRefresh();
     } catch (err) {
       setModalError(
@@ -603,6 +682,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
       setCatalogFeedback(
         `Bulk import finished: ${importedCount} saree SKU row(s) imported into catalog.`
       );
+      notifyStorefrontUpdated("catalog");
       await onRefresh();
     } catch (err) {
       setBulkError(
@@ -650,6 +730,15 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
 
           <button
             type="button"
+            onClick={() => setShowNewColForm((prev) => !prev)}
+            className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 border border-[#E7DED2] bg-white px-4 py-2 text-xs font-semibold tracking-[0.1em] text-[#461D28] uppercase transition-colors hover:border-[#461D28] hover:bg-[#F3EADD]"
+          >
+            <Plus className="h-3.5 w-3.5 text-[#874E2B]" aria-hidden="true" />
+            <span>{showNewColForm ? "Close Collection" : "New Collection"}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={openNewModal}
             className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 border border-[#31121B] bg-[#461D28] px-5 py-2 text-xs font-bold tracking-[0.14em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#682D3D]"
           >
@@ -658,6 +747,80 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
           </button>
         </div>
       </div>
+
+      {(data.collections.length === 0 || data.products.length === 0) ? (
+        <Card className="border-[#874E2B]/40 bg-[#F3EADD] p-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[10px] font-bold tracking-[0.18em] text-[#874E2B] uppercase">
+                Live Database Initialization
+              </p>
+              <p className="mt-1 text-sm font-semibold text-[#31121B]">
+                Your live Supabase catalog currently has {data.collections.length} collection(s) and {data.products.length} saree(s).
+              </p>
+              <p className="mt-0.5 text-xs text-[#695B53]">
+                Populate the starter JIV FASHION collections, sarees, and coupons into Supabase with one click, or create your own collection first.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={seedingCatalog}
+              onClick={() => void handleSeedCatalog()}
+              className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center bg-[#461D28] px-4 py-2 text-xs font-bold tracking-[0.12em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B] disabled:opacity-50"
+            >
+              {seedingCatalog
+                ? "Importing Catalog..."
+                : "Import Heritage Catalog (5 Collections · 6 Sarees)"}
+            </button>
+          </div>
+        </Card>
+      ) : null}
+
+      {showNewColForm ? (
+        <Card className="border-[#E7DED2] bg-white p-4 sm:p-5">
+          <form
+            onSubmit={handleCreateCollection}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end"
+          >
+            <div className="sm:col-span-5">
+              <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                Collection Name
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={80}
+                value={newColName}
+                onChange={(e) => setNewColName(e.target.value)}
+                placeholder="Paithani Heritage"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                Subtitle
+              </label>
+              <input
+                type="text"
+                maxLength={160}
+                value={newColSubtitle}
+                onChange={(e) => setNewColSubtitle(e.target.value)}
+                placeholder="Handwoven Yeola Mulberry Silk"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={creatingCol}
+                className="min-h-10 w-full cursor-pointer bg-[#461D28] px-4 py-2 text-xs font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B] disabled:opacity-50"
+              >
+                {creatingCol ? "Saving..." : "Create"}
+              </button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
 
       {/* Filters Bar */}
       <Card className="border-[#E7DED2] bg-white p-4 sm:p-5">

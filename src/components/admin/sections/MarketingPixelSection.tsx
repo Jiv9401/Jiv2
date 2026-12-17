@@ -12,6 +12,10 @@ import {
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import type { StoreConfig } from "@/types/database";
 import { AdminToggle } from "@/components/admin/AdminToggle";
+import {
+  notifyStorefrontUpdated,
+  useStorefrontConfig,
+} from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
 
 export interface AdminMarketingPixelSectionProps {
@@ -24,6 +28,7 @@ export function AdminMarketingPixelSection({
   onRefresh,
 }: AdminMarketingPixelSectionProps) {
   const initialMarketing = data.settings.store_config.marketing;
+  const { refreshConfig } = useStorefrontConfig();
   const [marketing, setMarketing] = useState<StoreConfig["marketing"]>(() => ({
     ...initialMarketing,
   }));
@@ -70,7 +75,8 @@ export function AdminMarketingPixelSection({
       }
 
       setFeedback("Meta Ads, Pixel & Google Shopping configuration saved.");
-      await onRefresh();
+      notifyStorefrontUpdated("marketing");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error

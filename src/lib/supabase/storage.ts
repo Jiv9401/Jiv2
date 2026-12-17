@@ -57,7 +57,7 @@ export async function uploadSareeMedia(
     });
 
   if (error) {
-    throw new Error(`Storage upload failed: ${error.message}`);
+    throw new MediaUploadError(`Storage upload failed: ${error.message}`, 500);
   }
 
   const {

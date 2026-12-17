@@ -17,6 +17,7 @@ import { DEFAULT_STORE_CONFIG } from "@/data/seed";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import type { SeasonalThemeId } from "@/themes/types";
 import type {
+  ExchangeReturnPolicy,
   HomeSectionConfig,
   MenuLinkItem,
   PopularCategoryPosterConfig,
@@ -47,13 +48,7 @@ export interface LiveStorefrontConfig {
   header_menu: MenuLinkItem[];
   footer_social: StoreConfig["footer_social"];
   languages: StoreConfig["languages"];
-  exchange_policy: {
-    return_window_days: number;
-    exchange_window_days: number;
-    free_exchange_note: string;
-    support_email: string;
-    support_whatsapp: string;
-  };
+  exchange_policy: ExchangeReturnPolicy;
   free_shipping_threshold_inr: number;
   fall_pico_fee_inr: number;
   blouse_stitching_fee_inr: number;
@@ -88,6 +83,12 @@ const DEFAULT_LIVE_CONFIG: LiveStorefrontConfig = {
   exchange_policy: {
     return_window_days: 7,
     exchange_window_days: 14,
+    reverse_pickup_fee_inr: 350,
+    refund_processing_days: 5,
+    eligibility_points: [],
+    non_returnable_points: [],
+    how_it_works_steps: [],
+    last_updated_label: "December 2026",
     free_exchange_note:
       "Complimentary one-time insured exchange on uncustomized, unworn sarees within India.",
     support_email: "concierge@jivfashion.com",
@@ -109,7 +110,29 @@ const StorefrontConfigContext =
   createContext<StorefrontConfigContextValue | null>(null);
 
 const LOCALE_STORAGE_KEY = "jiv_storefront_locale";
+const STOREFRONT_SYNC_CHANNEL = "jiv_storefront_sync";
 const localeListeners = new Set<() => void>();
+
+/**
+ * Broadcasts Admin settings or catalog mutations across open browser tabs so
+ * storefront previews refresh live without waiting for cache expiration.
+ */
+export function notifyStorefrontUpdated(reason = "settings") {
+  if (typeof window === "undefined") return;
+  try {
+    if ("BroadcastChannel" in window) {
+      const ch = new BroadcastChannel(STOREFRONT_SYNC_CHANNEL);
+      ch.postMessage({ type: reason, at: Date.now() });
+      ch.close();
+    }
+    window.localStorage.setItem(
+      STOREFRONT_SYNC_CHANNEL,
+      JSON.stringify({ type: reason, at: Date.now() })
+    );
+  } catch {
+    // Ignore storage/broadcast errors in restricted contexts
+  }
+}
 
 function subscribeLocale(listener: () => void) {
   localeListeners.add(listener);
@@ -216,11 +239,31 @@ export function StorefrontConfigProvider({
       if (window.location.pathname.startsWith("/admin")) return;
       void refreshConfig();
     };
+    const onStorageSync = (e: StorageEvent) => {
+      if (e.key === STOREFRONT_SYNC_CHANNEL) {
+        void refreshConfig();
+      }
+    };
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      try {
+        bc = new BroadcastChannel(STOREFRONT_SYNC_CHANNEL);
+        bc.onmessage = () => {
+          void refreshConfig();
+        };
+      } catch {
+        bc = null;
+      }
+    }
+
     window.addEventListener("focus", onVisibilityOrFocus);
+    window.addEventListener("storage", onStorageSync);
     document.addEventListener("visibilitychange", onVisibilityOrFocus);
     return () => {
       window.removeEventListener("focus", onVisibilityOrFocus);
+      window.removeEventListener("storage", onStorageSync);
       document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      bc?.close();
     };
   }, [refreshConfig]);
 

@@ -29,6 +29,7 @@ import {
   DEFAULT_FALL_PICO_FEE_INR,
   useStore,
 } from "@/components/storefront/StoreProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { RouteChangeObserver } from "@/components/storefront/RouteChangeObserver";
 import {
   safeClientHref,
@@ -89,41 +90,15 @@ export function CartDrawer() {
 
   const [promoInput, setPromoInput] = useState("");
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
-  const [whatsappConfig, setWhatsappConfig] = useState<{
-    enabled: boolean;
-    businessPhone: string;
-  }>({
-    enabled: true,
-    businessPhone: "+91 98200 11223",
-  });
+  const { config } = useStorefrontConfig();
 
-  useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const res = await fetch("/api/storefront/config", {
-          cache: "no-store",
-        });
-        if (!res.ok || !active) return;
-        const cfg = (await res.json()) as {
-          whatsapp?: {
-            order_on_whatsapp_enabled?: boolean;
-            business_phone?: string;
-          };
-        };
-        if (!active || !cfg.whatsapp) return;
-        setWhatsappConfig({
-          enabled: cfg.whatsapp.order_on_whatsapp_enabled ?? true,
-          businessPhone: cfg.whatsapp.business_phone?.trim() || "+91 98200 11223",
-        });
-      } catch {
-        // Keep defaults when config endpoint is unreachable
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [isBagOpen]);
+  const whatsappConfig = {
+    enabled: config.whatsapp.order_on_whatsapp_enabled ?? true,
+    businessPhone: config.whatsapp.business_phone?.trim() || "+91 98200 11223",
+  };
+  const freeShippingThresholdInr = config.loaded
+    ? config.free_shipping_threshold_inr
+    : FREE_SHIPPING_THRESHOLD_INR;
 
   const handleClose = useCallback(() => {
     closeBag();
@@ -163,13 +138,15 @@ export function CartDrawer() {
   const estimatedPayableInr = Math.max(0, totalInr - discountInr);
   const freeShippingRemainingInr = Math.max(
     0,
-    FREE_SHIPPING_THRESHOLD_INR - totalInr
+    freeShippingThresholdInr - totalInr
   );
   const freeShippingProgressPercent = Math.min(
     100,
-    Math.round((totalInr / FREE_SHIPPING_THRESHOLD_INR) * 100)
+    freeShippingThresholdInr > 0
+      ? Math.round((totalInr / freeShippingThresholdInr) * 100)
+      : 100
   );
-  const qualifiesForFreeShipping = totalInr >= FREE_SHIPPING_THRESHOLD_INR;
+  const qualifiesForFreeShipping = totalInr >= freeShippingThresholdInr;
 
   const applyPromoCode = (rawCode: string) => {
     const normalized = rawCode.trim().toUpperCase();

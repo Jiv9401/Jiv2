@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { getPublicSiteSettings } from "@/lib/data/public-catalog";
+import { connection } from "next/server";
+import { getSiteSettings } from "@/lib/data/store";
 import { SeasonalBanner } from "@/components/storefront/SeasonalBanner";
 import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
@@ -53,19 +54,9 @@ function PolicyLoadingFallback() {
   );
 }
 
-async function ExchangeReturnPolicyContent() {
-  const settings = await getPublicSiteSettings();
-
-  return (
-    <ExchangeReturnPolicyView
-      policy={settings.exchange_policy}
-      freeShippingThresholdInr={settings.free_shipping_threshold_inr}
-    />
-  );
-}
-
-export default async function ExchangeAndReturnsPage() {
-  const settings = await getPublicSiteSettings();
+async function ExchangeReturnLiveShell() {
+  await connection();
+  const settings = await getSiteSettings();
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FCF9F3] text-[#2D2020]">
@@ -73,11 +64,30 @@ export default async function ExchangeAndReturnsPage() {
       <SeasonalBanner announcementText={settings.announcement_text} />
       <StorefrontHeader />
       <main className="flex-1">
-        <Suspense fallback={<PolicyLoadingFallback />}>
-          <ExchangeReturnPolicyContent />
-        </Suspense>
+        <ExchangeReturnPolicyView
+          policy={settings.exchange_policy}
+          freeShippingThresholdInr={settings.free_shipping_threshold_inr}
+        />
       </main>
       <StorefrontFooter />
     </div>
+  );
+}
+
+export default function ExchangeAndReturnsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-[#FCF9F3] text-[#2D2020]">
+          <StorefrontHeader />
+          <main className="flex-1">
+            <PolicyLoadingFallback />
+          </main>
+          <StorefrontFooter />
+        </div>
+      }
+    >
+      <ExchangeReturnLiveShell />
+    </Suspense>
   );
 }

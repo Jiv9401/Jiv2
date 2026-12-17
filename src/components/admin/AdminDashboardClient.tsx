@@ -64,6 +64,7 @@ import {
   AdminWhatsAppSection,
 } from "@/components/admin/sections/ChannelsPaymentsCourierSection";
 import { AdminAccountActivitySection } from "@/components/admin/sections/AccountActivitySection";
+import { notifyStorefrontUpdated } from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
 import { cn, formatINR } from "@/lib/utils";
 
@@ -293,6 +294,7 @@ function AdminCouponsSectionPanel({
       setExpiresAt("");
       setShowCouponForm(false);
       setCouponFeedback("Promotional privilege code published.");
+      notifyStorefrontUpdated("coupons");
       await onRefresh();
     } catch (err) {
       setCouponError(
@@ -322,6 +324,7 @@ function AdminCouponsSectionPanel({
       setCouponFeedback(
         `${coupon.code} is now ${!coupon.is_active ? "Active" : "Paused"}.`
       );
+      notifyStorefrontUpdated("coupons");
       await onRefresh();
     } catch (err) {
       setCouponError(
@@ -1263,6 +1266,8 @@ notify pgrst, 'reload schema';`;
             </p>
             <Link
               href="/"
+              prefetch={false}
+              onClick={() => notifyStorefrontUpdated("preview")}
               className="mt-3 inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 border border-[#874E2B] bg-[#31121B] px-3 py-2 text-[11px] font-semibold tracking-[0.14em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#874E2B]"
             >
               <span>View Live Storefront</span>
@@ -1318,6 +1323,8 @@ notify pgrst, 'reload schema';`;
 
               <Link
                 href="/"
+                prefetch={false}
+                onClick={() => notifyStorefrontUpdated("preview")}
                 className="inline-flex min-h-10 items-center gap-1.5 border border-[#461D28] bg-[#FCF9F3] px-3.5 py-2 text-xs font-semibold tracking-[0.08em] text-[#461D28] transition-colors hover:bg-[#461D28] hover:text-[#F8EDDA]"
               >
                 <span>View Live Storefront</span>

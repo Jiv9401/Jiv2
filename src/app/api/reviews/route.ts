@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import {
   extractPhoneLast10,
@@ -169,6 +170,10 @@ export async function POST(request: NextRequest) {
         .update({ rating_avg: avg, review_count: count })
         .eq("id", productId);
     }
+
+    revalidateTag("reviews", { expire: 0 });
+    revalidateTag(`reviews-${productId}`, { expire: 0 });
+    revalidateTag("products", { expire: 0 });
 
     return NextResponse.json(
       { review: insertedReview as Review },

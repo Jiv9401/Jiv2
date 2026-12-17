@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import {
   getCollections,
   getDemoStoreMutable,
@@ -246,6 +246,7 @@ function parsePositiveInt(raw: string, fallback = 0): number {
 }
 
 export async function GET() {
+  await connection();
   try {
     await requireRole(["admin", "merchandiser"]);
 
@@ -693,10 +694,12 @@ export async function POST(request: NextRequest) {
       detail: `Bulk imported ${importedCount} SKU row${importedCount === 1 ? "" : "s"} (${errors.length} error${errors.length === 1 ? "" : "s"}).`,
     });
 
-    revalidateTag("products", "max");
+    revalidateTag("products", { expire: 0 });
+    revalidatePath("/", "layout");
     revalidatePath("/");
     revalidatePath("/collections");
     revalidatePath("/collections/[slug]", "page");
+    revalidatePath("/sarees/[slug]", "page");
 
     return NextResponse.json({ importedCount, errors });
   } catch (err) {

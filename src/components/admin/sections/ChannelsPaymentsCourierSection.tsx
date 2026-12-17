@@ -16,6 +16,10 @@ import {
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import type { StoreConfig } from "@/types/database";
 import { AdminToggle } from "@/components/admin/AdminToggle";
+import {
+  notifyStorefrontUpdated,
+  useStorefrontConfig,
+} from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +36,7 @@ export function AdminWhatsAppSection({
   onRefresh,
 }: SectionWithRefreshProps) {
   const initialWa = data.settings.store_config.whatsapp;
+  const { refreshConfig } = useStorefrontConfig();
   const [wa, setWa] = useState<StoreConfig["whatsapp"]>(() => ({
     ...initialWa,
   }));
@@ -73,7 +78,8 @@ export function AdminWhatsAppSection({
         throw new Error(body?.error ?? "Failed to save WhatsApp & Alert settings.");
       }
       setFeedback("WhatsApp ordering, customer emails & phone alert settings saved.");
-      await onRefresh();
+      notifyStorefrontUpdated("whatsapp");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error
@@ -372,6 +378,7 @@ export function AdminPaymentsCodSection({
   onRefresh,
 }: SectionWithRefreshProps) {
   const initialPayments = data.settings.store_config.payments;
+  const { refreshConfig } = useStorefrontConfig();
   const [payments, setPayments] = useState<StoreConfig["payments"]>(() => ({
     ...initialPayments,
   }));
@@ -412,7 +419,8 @@ export function AdminPaymentsCodSection({
       setFeedback(
         "Razorpay, UPI Prepaid conversion, and COD Safety rules updated live on checkout."
       );
-      await onRefresh();
+      notifyStorefrontUpdated("payments");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error
@@ -666,6 +674,7 @@ export function AdminCouriersSection({
   onRefresh,
 }: SectionWithRefreshProps) {
   const initialCouriers = data.settings.store_config.couriers;
+  const { refreshConfig } = useStorefrontConfig();
   const [couriers, setCouriers] = useState<StoreConfig["couriers"]>(() =>
     structuredClone(initialCouriers)
   );
@@ -695,7 +704,8 @@ export function AdminCouriersSection({
       }
       setCouriers(nextCouriers);
       setFeedback(message);
-      await onRefresh();
+      notifyStorefrontUpdated("couriers");
+      await Promise.all([onRefresh(), refreshConfig()]);
     } catch (err) {
       setError(
         err instanceof Error

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { getProducts, getSiteSettings } from "@/lib/data/store";
 import { sanitizeSafeUrl, stripControlChars } from "@/lib/security/sanitize";
 
@@ -64,6 +64,7 @@ function toAbsoluteUrl(urlOrPath: string, origin: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  await connection();
   try {
     const settings = await getSiteSettings();
     if (!settings.store_config.marketing.google_shopping_enabled) {

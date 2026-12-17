@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Globe, Mail, MapPin, Phone } from "lucide-react";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
@@ -33,6 +33,12 @@ const LANGUAGE_LABELS: Record<string, string> = {
 export function StorefrontFooter() {
   const { activePlugin } = useSeasonalTheme();
   const { config, activeLocale, setActiveLocale } = useStorefrontConfig();
+
+  useEffect(() => {
+    if (typeof document !== "undefined" && activeLocale) {
+      document.documentElement.lang = activeLocale;
+    }
+  }, [activeLocale]);
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
   const [subscribing, setSubscribing] = useState(false);

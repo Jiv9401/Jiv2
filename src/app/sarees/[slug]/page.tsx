@@ -1,13 +1,18 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { SEED_PRODUCTS } from "@/data/seed";
 import {
   getPublicProductBySlug,
-  getPublicProductReviews,
   getPublicProducts,
-  getPublicSiteSettings,
 } from "@/lib/data/public-catalog";
+import {
+  getProductBySlug,
+  getProductReviews,
+  getProducts,
+  getSiteSettings,
+} from "@/lib/data/store";
 import { SeasonalBanner } from "@/components/storefront/SeasonalBanner";
 import { StorefrontHeader } from "@/components/storefront/StorefrontHeader";
 import { StorefrontFooter } from "@/components/storefront/StorefrontFooter";
@@ -18,7 +23,6 @@ import {
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
 } from "@/lib/seo/metadata";
-import type { SiteSettings } from "@/types/database";
 
 interface SareeSlugPageProps {
   params: Promise<{ slug: string }>;
@@ -118,23 +122,22 @@ function ProductDetailLoadingFallback() {
   );
 }
 
-async function ProductDetailContent({
+async function ProductDetailLiveShell({
   params,
-  settings,
 }: {
   params: Promise<{ slug: string }>;
-  settings: SiteSettings;
 }) {
-  const { slug } = await params;
-  const product = await getPublicProductBySlug(slug);
+  await connection();
+  const [settings, { slug }] = await Promise.all([getSiteSettings(), params]);
+  const product = await getProductBySlug(slug);
 
   if (!product) {
     notFound();
   }
 
   const [reviews, allProducts] = await Promise.all([
-    getPublicProductReviews(product.id),
-    getPublicProducts(),
+    getProductReviews(product.id),
+    getProducts(),
   ]);
 
   const sameCollection = allProducts.filter(
@@ -166,38 +169,44 @@ async function ProductDetailContent({
   ];
 
   return (
-    <>
-      <JsonLd
-        data={[
-          buildProductJsonLd(product),
-          buildBreadcrumbJsonLd(breadcrumbItems),
-        ]}
-      />
-      <ProductDetailClient
-        key={product.id}
-        product={product}
-        relatedProducts={relatedProducts}
-        reviews={reviews}
-        settings={settings}
-      />
-    </>
-  );
-}
-
-export default async function SareeDetailPage({ params }: SareeSlugPageProps) {
-  const settings = await getPublicSiteSettings();
-
-  return (
     <div className="flex min-h-screen flex-col bg-[#FCF9F3] pb-24 text-[#2D2020] md:pb-0">
       <ThemeSync themeId={settings.active_theme_id} />
       <SeasonalBanner announcementText={settings.announcement_text} />
       <StorefrontHeader />
       <main className="flex-1">
-        <Suspense fallback={<ProductDetailLoadingFallback />}>
-          <ProductDetailContent params={params} settings={settings} />
-        </Suspense>
+        <JsonLd
+          data={[
+            buildProductJsonLd(product),
+            buildBreadcrumbJsonLd(breadcrumbItems),
+          ]}
+        />
+        <ProductDetailClient
+          key={product.id}
+          product={product}
+          relatedProducts={relatedProducts}
+          reviews={reviews}
+          settings={settings}
+        />
       </main>
       <StorefrontFooter />
     </div>
+  );
+}
+
+export default function SareeDetailPage({ params }: SareeSlugPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen flex-col bg-[#FCF9F3] pb-24 text-[#2D2020] md:pb-0">
+          <StorefrontHeader />
+          <main className="flex-1">
+            <ProductDetailLoadingFallback />
+          </main>
+          <StorefrontFooter />
+        </div>
+      }
+    >
+      <ProductDetailLiveShell params={params} />
+    </Suspense>
   );
 }

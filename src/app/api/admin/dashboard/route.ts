@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import {
   buildAdminDashboardPayload,
   type AnalyticsWindowDays,
@@ -23,6 +23,7 @@ import {
 import { requireRole } from "@/lib/supabase/auth";
 
 export async function GET(request: NextRequest) {
+  await connection();
   try {
     const session = await requireRole(["admin", "accountant", "merchandiser"]);
 
