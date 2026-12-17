@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+:root {
+  /* JIV FASHION — Heritage Wine, Warm Ivory & Copper-Terracotta Palette */
+  --jiv-ivory: #FCF9F3;
+  --jiv-maroon: #461D28;
+  --jiv-maroon-deep: #31121B;
+  --jiv-maroon-hover: #682D3D;
+  --jiv-gold: #874E2B;
+  --jiv-gold-deep: #8C4A30;
+  --jiv-gold-soft: #F3D3AD;
+  --jiv-charcoal: #2D2020;
+  --jiv-muted: #695B53;
+  --jiv-blush: #F3EADD;
+  --jiv-cream-soft: #F4EDE2;
+  --jiv-ivory-cta: #F8EDDA;
+
+  /* Semantic tokens */
+  --background: var(--jiv-ivory);
+  --foreground: var(--jiv-charcoal);
+  --surface: #FFFFFF;
+  --surface-muted: var(--jiv-blush);
+  --primary: var(--jiv-maroon);
+  --primary-foreground: #FFF8ED;
+  --accent: var(--jiv-gold);
+  --accent-foreground: #FFF8ED;
+  --border: #E7DED2;
+  --ring: var(--jiv-gold);
+
+  /* Seasonal Theme override hooks (mutated cleanly by ThemeEngineProvider) */
+  --seasonal-banner-bg: var(--jiv-maroon);
+  --seasonal-banner-fg: #FCF9F3;
+  --seasonal-accent: var(--jiv-gold-soft);
+  --seasonal-glow: rgba(243, 211, 173, 0.22);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+
+  --color-ivory: var(--jiv-ivory);
+  --color-maroon: var(--jiv-maroon);
+  --color-maroon-deep: var(--jiv-maroon-deep);
+  --color-maroon-hover: var(--jiv-maroon-hover);
+  --color-gold: var(--jiv-gold);
+  --color-gold-deep: var(--jiv-gold-deep);
+  --color-gold-soft: var(--jiv-gold-soft);
+  --color-charcoal: var(--jiv-charcoal);
+  --color-muted: var(--jiv-muted);
+  --color-blush: var(--jiv-blush);
+
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+}
+
+html {
+  background-color: var(--background);
+  color: var(--foreground);
+  scroll-behavior: auto; /* Controlled by Lenis when motion is allowed */
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+::selection {
+  background-color: rgba(70, 29, 40, 0.16);
+  color: var(--jiv-maroon);
+}
+
+/* Smooth GPU Marquee Ticker */
+@keyframes jiv-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.jiv-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: jiv-marquee 32s linear infinite;
+}
+
+.jiv-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Luxury CTA Shimmer */
+@keyframes jiv-shimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.jiv-shimmer-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.jiv-shimmer-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.32),
+    transparent
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.jiv-shimmer-btn:hover::after {
+  animation: jiv-shimmer 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Global reduced-motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .jiv-marquee-track {
+    animation-play-state: paused !important;
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .jiv-shimmer-btn:hover::after {
+    animation: none;
+  }
+}

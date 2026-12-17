@@ -1,0 +1,147 @@
+{
+  "inquiries": [
+    {
+      "id": "INQ-2026-001",
+      "createdAt": "2026-12-08T10:15:00.000Z",
+      "source": "contact",
+      "name": "Priya Nair",
+      "email": "p.nair@meridiancredit.com",
+      "company": "Meridian Commercial Credit",
+      "interest": "Custom AI development",
+      "companySize": "251–1,000",
+      "requirements": "Need BP-03 Audit-Grade Document Extraction for quarterly borrower financial packets (~1,200 PDFs/mo) inside AWS Private VPC with page-coordinate proof.",
+      "status": "Scoping",
+      "priority": "High",
+      "assignedOwner": "R. Menon",
+      "notes": "Security review cleared; architecture workshop scheduled."
+    },
+    {
+      "id": "INQ-2026-002",
+      "createdAt": "2026-12-08T14:40:00.000Z",
+      "source": "demo",
+      "name": "Daniel Brooks",
+      "email": "dbrooks@kestrelfreight.io",
+      "company": "Kestrel Freight & Cold Chain",
+      "interest": "Blueprint Demo: BP-02 Triage Pipeline",
+      "companySize": "1,001+",
+      "requirements": "Routing customs hold & ASN mismatch exceptions from shared Gmail/Zendesk inboxes into SAP ERP with threshold escalation rules.",
+      "status": "Proposal Sent",
+      "priority": "High",
+      "assignedOwner": "S. Verma",
+      "notes": "Requested 4-week shadow production pilot pricing."
+    },
+    {
+      "id": "INQ-2026-003",
+      "createdAt": "2026-12-09T05:10:00.000Z",
+      "source": "trial",
+      "name": "Hannah Lindqvist",
+      "email": "hlindqvist@northbridge.eu",
+      "company": "Northbridge Industrial Group",
+      "interest": "14-Day Guided Sandbox: Citation-Locked Knowledge",
+      "companySize": "251–1,000",
+      "requirements": "Legal & procurement playbook comparison across MSA/DPA redlines; single-tenant EU data residency required.",
+      "status": "Won",
+      "priority": "Medium",
+      "assignedOwner": "Unassigned",
+      "notes": "Sandbox credentials awaiting approval."
+    }
+  ],
+  "clients": [
+    {
+      "id": "CLI-208",
+      "createdAt": "2026-12-09T06:49:43.426Z",
+      "company": "Northbridge Industrial Group",
+      "contactName": "Hannah Lindqvist",
+      "contactEmail": "hlindqvist@northbridge.eu",
+      "industry": "Enterprise Operations",
+      "blueprintCode": "BP-01",
+      "blueprintName": "14-Day Guided Sandbox: Citation-Locked Knowledge",
+      "deploymentModel": "Private VPC / RBAC",
+      "stage": "Discovery",
+      "health": "On Track",
+      "targetLaunch": "2027-01-20",
+      "contractValue": "$60,000",
+      "notes": "Converted from INQ-2026-003. Original brief: Legal & procurement playbook comparison across MSA/DPA redlines; single-tenant EU data residency required.",
+      "requirements": [
+        {
+          "id": "REQ-390",
+          "title": "Legal & procurement playbook comparison across MSA/DPA redlines; single-tenant EU data residency required.",
+          "category": "Workflow",
+          "status": "In Progress",
+          "owner": "Unassigned"
+        }
+      ]
+    },
+    {
+      "id": "CLI-101",
+      "createdAt": "2026-11-18T09:00:00.000Z",
+      "company": "Meridian Commercial Credit",
+      "contactName": "Priya Nair",
+      "contactEmail": "p.nair@meridiancredit.com",
+      "industry": "Financial & Risk",
+      "blueprintCode": "BP-03",
+      "blueprintName": "Audit-Grade Document Extraction",
+      "deploymentModel": "AWS Private VPC / Zero-Retention",
+      "stage": "Pilot Build",
+      "health": "On Track",
+      "targetLaunch": "2027-01-18",
+      "contractValue": "$84,000",
+      "notes": "Golden dataset of 120 loan dossiers loaded into eval suite.",
+      "requirements": [
+        {
+          "id": "REQ-1",
+          "title": "IAM role & KMS key provisioning in eu-west-1 VPC",
+          "category": "Security",
+          "status": "Approved",
+          "owner": "Client IT"
+        },
+        {
+          "id": "REQ-2",
+          "title": "Multi-page balance sheet table stitching + bbox proof",
+          "category": "Workflow",
+          "status": "In Progress",
+          "owner": "ACSAAR Eng"
+        },
+        {
+          "id": "REQ-3",
+          "title": "99.0% numerical precision on golden eval harness",
+          "category": "Evaluation",
+          "status": "Pending",
+          "owner": "Joint QA"
+        }
+      ]
+    },
+    {
+      "id": "CLI-102",
+      "createdAt": "2026-10-24T11:30:00.000Z",
+      "company": "Kestrel Freight & Cold Chain",
+      "contactName": "Daniel Brooks",
+      "contactEmail": "dbrooks@kestrelfreight.io",
+      "industry": "Supply Chain & Ops",
+      "blueprintCode": "BP-02",
+      "blueprintName": "Multi-Step Workflow & Exception Router",
+      "deploymentModel": "Hybrid Cloud + SAP ERP Webhook",
+      "stage": "Production",
+      "health": "On Track",
+      "targetLaunch": "2026-12-01",
+      "contractValue": "$112,000",
+      "notes": "Live in APAC & EMEA dispatch hubs; 4.2x triage speedup confirmed.",
+      "requirements": [
+        {
+          "id": "REQ-4",
+          "title": "Read-only SAP ERP OAuth service token",
+          "category": "Integration",
+          "status": "Approved",
+          "owner": "Client ERP"
+        },
+        {
+          "id": "REQ-5",
+          "title": "Dual-approval queue for credits > $5,000",
+          "category": "Security",
+          "status": "Approved",
+          "owner": "Ops Lead"
+        }
+      ]
+    }
+  ]
+}

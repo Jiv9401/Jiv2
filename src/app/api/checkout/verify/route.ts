@@ -1,0 +1,414 @@
+import { randomUUID } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { verifyCheckoutOrderAccess } from "@/lib/auth/customer-session";
+import { getDemoStoreMutable } from "@/lib/data/store";
+import {
+  decrementDemoStockAndCoupon,
+  decrementSupabaseStockAndCoupon,
+  recordDemoPurchaseAnalytics,
+} from "@/lib/payments/fulfill-order";
+import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
+import {
+  formatZodError,
+  VerifyCheckoutBodySchema,
+} from "@/lib/security/validation";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import type { AccountingLedgerEntry, Order } from "@/types/database";
+
+function buildOrderLedgerRows(
+  order: Order,
+  nowIso: string
+): Omit<AccountingLedgerEntry, "id" | "created_at">[] {
+  const entryDate = nowIso.slice(0, 10);
+  const state = order.shipping_address?.state?.trim() || "India";
+  const isMH =
+    state.toLowerCase() === "maharashtra" || state.toLowerCase() === "mh";
+  const totalGst =
+    (order.cgst_inr ?? 0) + (order.sgst_inr ?? 0) + (order.igst_inr ?? 0);
+
+  const items = order.items ?? [];
+  const itemSummary =
+    items.length > 0
+      ? items
+          .map((item) =>
+            item.quantity > 1 ? `${item.title} ×${item.quantity}` : item.title
+          )
+          .join(", ")
+          .slice(0, 120)
+      : "Couture Drape";
+
+  const skuSummary =
+    items.length > 0
+      ? items.map((item) => item.sku).join(", ").slice(0, 120)
+      : order.order_number;
+
+  const totalCogs = items.reduce(
+    (sum, item) => sum + Math.round((item.unit_cogs_inr ?? 0) * item.quantity),
+    0
+  );
+
+  // Razorpay MDR: 2% + 18% GST on gateway fee
+  const baseMdr = Math.round(order.total_inr * 0.02);
+  const mdrGst = Math.round(baseMdr * 0.18);
+  const totalGatewayFee = baseMdr + mdrGst;
+
+  return [
+    {
+      entry_date: entryDate,
+      order_id: order.id,
+      order_number: order.order_number,
+      entry_type: "sale_revenue",
+      category: isMH
+        ? "Retail Sales (Intrastate MH)"
+        : `Retail Sales (Interstate ${state})`,
+      description: `Order ${order.order_number} — ${itemSummary}`,
+      credit_inr: order.total_inr,
+      debit_inr: 0,
+      gst_component_inr: totalGst,
+      payment_mode: "razorpay",
+      reconciled: false,
+    },
+    {
+      entry_date: entryDate,
+      order_id: order.id,
+      order_number: order.order_number,
+      entry_type: "payment_gateway_fee",
+      category: "Razorpay MDR (2% + GST)",
+      description: `Gateway settlement fee on ${order.order_number}`,
+      credit_inr: 0,
+      debit_inr: totalGatewayFee,
+      gst_component_inr: mdrGst,
+      payment_mode: "razorpay",
+      reconciled: false,
+    },
+    {
+      entry_date: entryDate,
+      order_id: order.id,
+      order_number: order.order_number,
+      entry_type: "cogs_inventory",
+      category: "Cost of Goods Sold",
+      description: `Handloom weave cost — ${skuSummary}`,
+      credit_inr: 0,
+      debit_inr: totalCogs,
+      gst_component_inr: 0,
+      payment_mode: "internal",
+      reconciled: false,
+    },
+  ];
+}
+
+export async function POST(request: NextRequest) {
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return NextResponse.json(
+      { verified: false, error: "Invalid JSON payload." },
+      { status: 400 }
+    );
+  }
+
+  const parsed = VerifyCheckoutBodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { verified: false, error: formatZodError(parsed.error) },
+      { status: 400 }
+    );
+  }
+
+  if (!isSupabaseConfigured() && process.env.REQUIRE_LIVE_DB === "true") {
+    return NextResponse.json(
+      { verified: false, error: "Store database is not configured." },
+      { status: 503 }
+    );
+  }
+
+  const {
+    orderId,
+    razorpay_order_id: razorpayOrderId,
+    razorpay_payment_id: rawPaymentId,
+    razorpay_signature: rawSignature,
+    demoBypass: rawDemoBypass,
+  } = parsed.data;
+
+  const demoBypass = rawDemoBypass === true;
+  const effectivePaymentId = rawPaymentId ?? "";
+  const razorpaySignature = rawSignature ?? "";
+
+  if (demoBypass) {
+    return NextResponse.json(
+      {
+        verified: false,
+        error: "Demo payment bypass is disabled on this live site.",
+      },
+      { status: 403 }
+    );
+  } else {
+    if (!effectivePaymentId || !razorpaySignature) {
+      return NextResponse.json(
+        {
+          verified: false,
+          error: "razorpay_payment_id and razorpay_signature are required.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const isValid = verifyRazorpayPaymentSignature({
+      razorpay_order_id: razorpayOrderId,
+      razorpay_payment_id: effectivePaymentId,
+      razorpay_signature: razorpaySignature,
+    });
+
+    if (!isValid) {
+      return NextResponse.json(
+        { verified: false, error: "Invalid Razorpay payment signature." },
+        { status: 400 }
+      );
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+
+  if (isSupabaseConfigured()) {
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { verified: false, error: "Supabase admin client not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: orderData, error: fetchError } = await admin
+      .from("orders")
+      .select("*, items:order_items(*)")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (fetchError) {
+      console.error("[checkout/verify] Order lookup failed:", fetchError);
+      return NextResponse.json(
+        { verified: false, error: "Unable to look up order." },
+        { status: 500 }
+      );
+    }
+
+    const order = orderData as Order | null;
+    if (!order) {
+      return NextResponse.json(
+        { verified: false, error: "Order not found." },
+        { status: 404 }
+      );
+    }
+
+    if (
+      order.razorpay_order_id &&
+      order.razorpay_order_id !== razorpayOrderId
+    ) {
+      return NextResponse.json(
+        { verified: false, error: "Razorpay order ID mismatch." },
+        { status: 400 }
+      );
+    }
+
+    const hasAccess = await verifyCheckoutOrderAccess({
+      orderId: order.id,
+      razorpayOrderId,
+      orderUserId: order.user_id,
+      orderPhone: order.customer_phone,
+    });
+    if (!hasAccess) {
+      return NextResponse.json(
+        { verified: false, error: "Unauthorized to verify this order." },
+        { status: 403 }
+      );
+    }
+
+    // Idempotent return if already captured & confirmed
+    if (
+      order.payment_status === "captured" &&
+      ["confirmed", "packed", "shipped", "delivered"].includes(
+        order.order_status
+      )
+    ) {
+      return NextResponse.json({
+        verified: true,
+        orderNumber: order.order_number,
+        orderId: order.id,
+        paymentStatus: "captured",
+        orderStatus: order.order_status,
+      });
+    }
+
+    // Transition: pending -> paid -> confirmed
+    const { data: claimedOrder, error: paidError } = await admin
+      .from("orders")
+      .update({
+        payment_status: "captured",
+        order_status: "paid",
+        razorpay_payment_id: effectivePaymentId,
+        razorpay_signature: demoBypass ? "demo_bypass" : razorpaySignature,
+      })
+      .eq("id", order.id)
+      .neq("payment_status", "captured")
+      .select("id")
+      .maybeSingle();
+
+    if (paidError) {
+      console.error("[checkout/verify] Payment update failed:", paidError);
+      return NextResponse.json(
+        { verified: false, error: "Failed to update payment status." },
+        { status: 500 }
+      );
+    }
+
+    const { error: confirmError } = await admin
+      .from("orders")
+      .update({ order_status: "confirmed" })
+      .eq("id", order.id)
+      .in("order_status", ["pending", "paid"]);
+
+    if (confirmError) {
+      console.error("[checkout/verify] Confirm update failed:", confirmError);
+      return NextResponse.json(
+        { verified: false, error: "Failed to confirm order." },
+        { status: 500 }
+      );
+    }
+
+    // Only decrement stock and increment coupon once (when this request transitioned payment_status)
+    if (claimedOrder) {
+      await decrementSupabaseStockAndCoupon(
+        admin,
+        (order.items ?? []).map((item) => ({
+          productId: item.product_id,
+          variantId: item.variant_id,
+          quantity: item.quantity,
+        })),
+        order.coupon_code
+      );
+    }
+
+    // Idempotent ledger + analytics posting
+    const { data: existingLedger } = await admin
+      .from("accounting_ledger")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("entry_type", "sale_revenue")
+      .limit(1);
+
+    if (!existingLedger || existingLedger.length === 0) {
+      const entries = buildOrderLedgerRows(order, nowIso);
+      await admin.from("accounting_ledger").insert(entries);
+
+      await admin.from("analytics_events").insert({
+        event_type: "purchase",
+        product_id: order.items?.[0]?.product_id ?? null,
+        collection_slug: null,
+        session_id: `sess_${order.order_number}`,
+        revenue_inr: order.total_inr,
+        metadata: {
+          order_number: order.order_number,
+          item_count: order.items?.length ?? 0,
+          payment_mode: demoBypass ? "demo" : "razorpay",
+        },
+      });
+    }
+
+    return NextResponse.json({
+      verified: true,
+      orderNumber: order.order_number,
+      orderId: order.id,
+      paymentStatus: "captured",
+      orderStatus: "confirmed",
+    });
+  }
+
+  // Demo Store mode
+  const demoStore = getDemoStoreMutable();
+  const order = demoStore.orders.find((o) => o.id === orderId);
+
+  if (!order) {
+    return NextResponse.json(
+      { verified: false, error: "Order not found." },
+      { status: 404 }
+    );
+  }
+
+  if (order.razorpay_order_id && order.razorpay_order_id !== razorpayOrderId) {
+    return NextResponse.json(
+      { verified: false, error: "Razorpay order ID mismatch." },
+      { status: 400 }
+    );
+  }
+
+  const hasAccess = await verifyCheckoutOrderAccess({
+    orderId: order.id,
+    razorpayOrderId,
+    orderUserId: order.user_id,
+    orderPhone: order.customer_phone,
+  });
+  if (!hasAccess) {
+    return NextResponse.json(
+      { verified: false, error: "Unauthorized to verify this order." },
+      { status: 403 }
+    );
+  }
+
+  if (
+    order.payment_status === "captured" &&
+    ["confirmed", "packed", "shipped", "delivered"].includes(order.order_status)
+  ) {
+    return NextResponse.json({
+      verified: true,
+      orderNumber: order.order_number,
+      orderId: order.id,
+      paymentStatus: "captured",
+      orderStatus: order.order_status,
+    });
+  }
+
+  order.payment_status = "captured";
+  order.order_status = "paid";
+  order.razorpay_payment_id = effectivePaymentId;
+  order.order_status = "confirmed";
+  order.updated_at = nowIso;
+
+  // Decrement stock and increment coupon usage in demoStore
+  decrementDemoStockAndCoupon(order.items, order.coupon_code);
+
+  const hasRevenueLedger = demoStore.ledger.some(
+    (entry) =>
+      entry.order_id === order.id && entry.entry_type === "sale_revenue"
+  );
+
+  if (!hasRevenueLedger) {
+    const entries: AccountingLedgerEntry[] = buildOrderLedgerRows(
+      order,
+      nowIso
+    ).map((row) => ({
+      ...row,
+      id: randomUUID(),
+      created_at: nowIso,
+    }));
+    demoStore.ledger.unshift(...entries);
+
+    recordDemoPurchaseAnalytics({
+      orderNumber: order.order_number,
+      firstProductId: order.items[0]?.product_id ?? null,
+      itemCount: order.items.length,
+      totalInr: order.total_inr,
+      paymentMode: demoBypass ? "demo" : "razorpay",
+      nowIso,
+    });
+  }
+
+  return NextResponse.json({
+    verified: true,
+    orderNumber: order.order_number,
+    orderId: order.id,
+    paymentStatus: "captured",
+    orderStatus: "confirmed",
+  });
+}

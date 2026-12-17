@@ -1,0 +1,494 @@
+{
+  "updatedAt": "2026-12-10T06:40:55.844Z",
+  "announcement": {
+    "enabled": true,
+    "text": "Your next operating advantage starts with one workflow.",
+    "ctaLabel": "Let's find it"
+  },
+  "hero": {
+    "eyebrow": "Enterprise AI Architecture & Enablement",
+    "headlineLine1": "From AI ambition to",
+    "headlineLine2": "operating advantage.",
+    "subtitle": "We help enterprises measure AI readiness, activate teams, and build custom AI infrastructure inside the organisation.",
+    "primaryCta": "Find my AI starting point",
+    "secondaryCta": "Discuss a custom build",
+    "telemetryStats": [
+      {
+        "k": "BLUEPRINTS",
+        "v": "04 Core Meshes"
+      },
+      {
+        "k": "DATA BOUNDARY",
+        "v": "Private VPC / RBAC"
+      },
+      {
+        "k": "PILOT VELOCITY",
+        "v": "3–6 Weeks"
+      },
+      {
+        "k": "EVALUATION",
+        "v": "Golden Trace Gates"
+      }
+    ]
+  },
+  "motion": {
+    "defaultPaused": false,
+    "cadDensity": "high"
+  },
+  "sections": {
+    "showStartingPoint": true,
+    "showSuitables": true,
+    "showBlueprints": true,
+    "showReadiness": true,
+    "showRoiCalculator": true,
+    "showHowWeWork": true,
+    "showFaq": true
+  },
+  "contact": {
+    "email": "info.acsaar@gmail.com",
+    "footerTagline": "Your partner in building an AI-enabled enterprise—with blueprint precision, team enablement, and governed infrastructure.",
+    "copyright": "© 2026 ACSAAR. All rights reserved."
+  },
+  "whatsapp": {
+    "enabled": true,
+    "number": "+91 98765 43210",
+    "label": "WhatsApp Inquiry",
+    "defaultMessage": "Hi ACSAAR, we would like to discuss an enterprise AI workflow and blueprint."
+  },
+  "suitables": [
+    {
+      "id": "fin-underwriting",
+      "industry": "Financial & Risk",
+      "role": "Risk & Compliance",
+      "orgScale": "250-1000",
+      "fitScore": 98,
+      "blueprintId": "bp-governed-extract",
+      "blueprintCode": "BP-FIN-01",
+      "title": "Credit, KYC & Policy Evidence Synthesis",
+      "summary": "Ideal when analysts spend hours cross-checking PDF filings, financial statements, and internal risk policies with zero tolerance for unverified claims.",
+      "triggers": [
+        "500+ multi-page submissions or KYC packets monthly",
+        "Mandatory source citation on every extracted metric",
+        "Strict VPC or private tenant isolation requirements"
+      ],
+      "outcomes": [
+        "68% faster pre-underwriting dossier assembly",
+        "100% line-item traceability back to original page coordinates",
+        "Audit-ready approval log for every human override"
+      ],
+      "timeline": "5 weeks to governed pilot",
+      "deployment": "Private VPC / Zero-Retention"
+    },
+    {
+      "id": "ops-triage",
+      "industry": "Supply Chain & Ops",
+      "role": "COO / Operations",
+      "orgScale": "1000+",
+      "fitScore": 96,
+      "blueprintId": "bp-agent-triage",
+      "blueprintCode": "BP-OPS-04",
+      "title": "Exception Triage & Vendor Dispatch Routing",
+      "summary": "Built for high-volume operations centers handling shipment exceptions, ASN mismatches, and SLA escalations across ERP and email threads.",
+      "triggers": [
+        "Disconnected ERP, WMS, and unstructured vendor emails",
+        "High manual triage cost during peak dispatch windows",
+        "Clear escalation rules for human dispatchers"
+      ],
+      "outcomes": [
+        "4.2x faster exception classification & draft resolution",
+        "Automated ERP ticket enrichment with policy checks",
+        "Real-time SLA breach forecasting & queue routing"
+      ],
+      "timeline": "4 weeks to shadow production",
+      "deployment": "Hybrid Cloud + ERP Webhook"
+    },
+    {
+      "id": "legal-contract",
+      "industry": "Legal & Compliance",
+      "role": "Risk & Compliance",
+      "orgScale": "250-1000",
+      "fitScore": 95,
+      "blueprintId": "bp-rag-core",
+      "blueprintCode": "BP-LEG-02",
+      "title": "Playbook-Grounded Contract & Clause Review",
+      "summary": "Suited for legal and procurement teams reviewing MSAs, DPAs, and vendor redlines against approved fallback positions.",
+      "triggers": [
+        "Bottlenecked commercial contract turnarounds",
+        "Established internal clause playbook and escalation matrix",
+        "Requirement to keep proprietary contracts off public models"
+      ],
+      "outcomes": [
+        "First-pass redline risk scoring in under 90 seconds",
+        "Side-by-side deviation flags mapped to clause policy",
+        "Role-scoped access across legal & deal desk teams"
+      ],
+      "timeline": "4 weeks to pilot",
+      "deployment": "Single-Tenant Encrypted"
+    },
+    {
+      "id": "health-intake",
+      "industry": "Healthcare & Life Sciences",
+      "role": "CTO / Engineering",
+      "orgScale": "1000+",
+      "fitScore": 94,
+      "blueprintId": "bp-hitl-mesh",
+      "blueprintCode": "BP-HLT-03",
+      "title": "Clinical Trial & Prior-Auth Intake Mesh",
+      "summary": "Engineered for regulated teams structuring messy clinical referrals, lab attachments, and eligibility rules with deterministic human sign-off.",
+      "triggers": [
+        "High-volume fax/PDF intake requiring structured coding",
+        "Strict PHI handling, PII redaction, and RBAC gates",
+        "Clinician-in-the-loop sign-off before EHR commit"
+      ],
+      "outcomes": [
+        "74% reduction in manual intake transcription time",
+        "Automated confidence scoring routes low-certainty fields",
+        "Immutable compliance trace for every field verification"
+      ],
+      "timeline": "6 weeks to controlled rollout",
+      "deployment": "Customer VPC / BAA Ready"
+    },
+    {
+      "id": "saas-revops",
+      "industry": "B2B SaaS & Support",
+      "role": "Department Lead",
+      "orgScale": "50-250",
+      "fitScore": 97,
+      "blueprintId": "bp-rag-core",
+      "blueprintCode": "BP-OPS-02",
+      "title": "Technical Escalation & Knowledge Intelligence",
+      "summary": "Designed for scaling support & solutions engineering teams turning release notes, runbooks, and resolved tickets into verified Tier-2 answers.",
+      "triggers": [
+        "Growing ticket backlog with repeated engineering escalations",
+        "Documentation scattered across Confluence, Git, and Zendesk",
+        "Need for confidence thresholds before agent replies"
+      ],
+      "outcomes": [
+        "52% deflection of complex technical lookups",
+        "Drafted responses with linked runbook citations",
+        "Continuous gap detection for outdated docs"
+      ],
+      "timeline": "3 weeks to live assist",
+      "deployment": "Managed Isolated Cloud"
+    },
+    {
+      "id": "cto-platform",
+      "industry": "Financial & Risk",
+      "role": "CTO / Engineering",
+      "orgScale": "1000+",
+      "fitScore": 99,
+      "blueprintId": "bp-hitl-mesh",
+      "blueprintCode": "BP-PLT-05",
+      "title": "Internal Enterprise AI Gateway & Eval Layer",
+      "summary": "For platform engineering leaders consolidating fragmented AI pilots into one governed gateway with model routing, cost caps, and automated evals.",
+      "triggers": [
+        "Multiple departments running unsanctioned or fragile scripts",
+        "Need for unified observability, token budgets, and PII filters",
+        "Multi-model strategy without vendor lock-in"
+      ],
+      "outcomes": [
+        "Single audited control plane across all internal AI apps",
+        "35% inference cost reduction via intelligent model routing",
+        "CI/CD regression eval gates before every prompt/model update"
+      ],
+      "timeline": "6 weeks to core gateway",
+      "deployment": "Self-Hosted / Kubernetes"
+    }
+  ],
+  "blueprints": [
+    {
+      "id": "bp-rag-core",
+      "code": "BP-01 // KNOWLEDGE CORE",
+      "name": "Citation-Locked Enterprise RAG",
+      "tagline": "Hybrid semantic + lexical retrieval with document ACL enforcement and deterministic citation verification.",
+      "pattern": "Retrieval + Verification Gate",
+      "targetSla": "< 1.8s p95 · 99.4% citation fidelity",
+      "nodes": [
+        {
+          "id": "ingest",
+          "step": "01",
+          "label": "Connector & ACL Sync",
+          "layer": "INGESTION",
+          "latency": "Async / Incremental",
+          "control": "Row-level RBAC inheritance",
+          "description": "Streams documents from SharePoint, Drive, Confluence, or S3 while preserving source permissions per user token.",
+          "specs": [
+            "Incremental delta webhooks",
+            "Layout-aware PDF chunking",
+            "PII pattern masking"
+          ]
+        },
+        {
+          "id": "retrieve",
+          "step": "02",
+          "label": "Hybrid Vector + BM25 Index",
+          "layer": "RETRIEVAL",
+          "latency": "85ms p95",
+          "control": "Tenant-isolated namespace",
+          "description": "Combines dense embeddings with exact keyword & metadata filtering, followed by cross-encoder reranking.",
+          "specs": [
+            "Metadata pre-filtering",
+            "Cross-encoder top-k rerank",
+            "Freshness decay weighting"
+          ]
+        },
+        {
+          "id": "guard",
+          "step": "03",
+          "label": "Grounded Synthesis & Gate",
+          "layer": "POLICY + LLM",
+          "latency": "920ms p95",
+          "control": "Zero-retention private endpoint",
+          "description": "Generates structured answers constrained strictly to retrieved context; blocks unsupported claims automatically.",
+          "specs": [
+            "Strict JSON schema output",
+            "Inline span citation tags",
+            "Confidence floor fallback"
+          ]
+        },
+        {
+          "id": "eval",
+          "step": "04",
+          "label": "Continuous Eval & Audit",
+          "layer": "OBSERVABILITY",
+          "latency": "Real-time telemetry",
+          "control": "Immutable trace ledger",
+          "description": "Logs prompt version, retrieved chunk IDs, latency, cost, and human feedback into your governance dashboard.",
+          "specs": [
+            "Hallucination detector",
+            "Golden dataset regression",
+            "Per-team token metering"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bp-agent-triage",
+      "code": "BP-02 // TRIAGE PIPELINE",
+      "name": "Multi-Step Workflow & Exception Router",
+      "tagline": "Classifies inbound requests, enriches context from ERP/CRM APIs, and routes actions with strict policy boundaries.",
+      "pattern": "Bounded Orchestration",
+      "targetSla": "< 3.2s triage · 100% schema valid",
+      "nodes": [
+        {
+          "id": "intake",
+          "step": "01",
+          "label": "Omnichannel Intake Parser",
+          "layer": "NORMALIZATION",
+          "latency": "140ms p95",
+          "control": "Attachment sandbox scan",
+          "description": "Normalizes emails, webhooks, tickets, and PDF attachments into a single typed event payload.",
+          "specs": [
+            "MIME & OCR extraction",
+            "Idempotency dedup key",
+            "Language detection"
+          ]
+        },
+        {
+          "id": "enrich",
+          "step": "02",
+          "label": "Tool & ERP Context Lookup",
+          "layer": "INTEGRATION",
+          "latency": "310ms p95",
+          "control": "Read-only scoped service token",
+          "description": "Queries order history, customer tier, inventory, or SLA rules before any decision is proposed.",
+          "specs": [
+            "Circuit-breaker retries",
+            "Typed API adapters",
+            "Context budget trimming"
+          ]
+        },
+        {
+          "id": "decide",
+          "step": "03",
+          "label": "Policy-Bounded Action Planner",
+          "layer": "DECISION ENGINE",
+          "latency": "1.1s p95",
+          "control": "Deterministic rule overlay",
+          "description": "Selects next action and drafts outbound resolution while enforcing dollar limits and compliance rules.",
+          "specs": [
+            "Threshold escalation rules",
+            "Draft-only high-risk mode",
+            "Structured reason codes"
+          ]
+        },
+        {
+          "id": "commit",
+          "step": "04",
+          "label": "Human Review & ERP Commit",
+          "layer": "EXECUTION",
+          "latency": "Webhook / Queue",
+          "control": "Dual-approval for >$5k",
+          "description": "Low-risk items auto-resolve; edge cases enter a one-click operator queue with full evidence attached.",
+          "specs": [
+            "One-click approve/edit",
+            "Rollback state snapshots",
+            "SLA timer alerts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bp-governed-extract",
+      "code": "BP-03 // EXTRACTION MESH",
+      "name": "Audit-Grade Document Extraction",
+      "tagline": "Transforms complex tables, multi-page financials, and scanned packets into validated records with bounding-box proof.",
+      "pattern": "Dual-Pass Verification",
+      "targetSla": "99.1% field precision · Coordinate proof",
+      "nodes": [
+        {
+          "id": "vision",
+          "step": "01",
+          "label": "Structural Layout & Table OCR",
+          "layer": "PERCEPTION",
+          "latency": "620ms / page",
+          "control": "Encrypted transient buffer",
+          "description": "Detects multi-column layouts, nested tables, stamps, and handwritten annotations with spatial coordinates.",
+          "specs": [
+            "Bounding-box retention",
+            "Multi-page table stitching",
+            "Skew & scan correction"
+          ]
+        },
+        {
+          "id": "extract",
+          "step": "02",
+          "label": "Schema-Typed Field Extractor",
+          "layer": "EXTRACTION",
+          "latency": "1.4s p95",
+          "control": "Deterministic regex + LLM",
+          "description": "Maps unstructured text to canonical domain schemas with currency, unit, and date normalization.",
+          "specs": [
+            "Cross-field math checks",
+            "Source page + bbox link",
+            "Unit normalization"
+          ]
+        },
+        {
+          "id": "verify",
+          "step": "03",
+          "label": "Cross-Check & Anomaly Gate",
+          "layer": "VERIFICATION",
+          "latency": "210ms p95",
+          "control": "Dual-model disagreement check",
+          "description": "Runs deterministic ledger balancing and flags low-confidence or conflicting totals for human inspection.",
+          "specs": [
+            "Balance sheet reconciliation",
+            "Confidence calibration",
+            "Policy rule assertions"
+          ]
+        },
+        {
+          "id": "export",
+          "step": "04",
+          "label": "Downstream Sync & Archive",
+          "layer": "DELIVERY",
+          "latency": "Real-time API",
+          "control": "WORM audit archive",
+          "description": "Writes verified records to core systems while storing clickable source proof for audit teams.",
+          "specs": [
+            "Webhook / CSV / SQL sink",
+            "Clickable side-by-side UI",
+            "7-year audit retention"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bp-hitl-mesh",
+      "code": "BP-04 // CONTROL PLANE",
+      "name": "Enterprise AI Gateway & HITL Mesh",
+      "tagline": "Unified control plane for routing models, enforcing DLP guardrails, running offline evals, and scaling across teams.",
+      "pattern": "Platform Infrastructure",
+      "targetSla": "99.95% uptime · < 25ms gateway overhead",
+      "nodes": [
+        {
+          "id": "proxy",
+          "step": "01",
+          "label": "DLP & Identity Gateway",
+          "layer": "PERIMETER",
+          "latency": "18ms p95",
+          "control": "SSO + PII redaction",
+          "description": "Authenticates internal apps, strips secrets/PII before inference, and enforces per-department rate limits.",
+          "specs": [
+            "OIDC / SAML identity",
+            "Regex + NER PII scrub",
+            "Prompt injection shield"
+          ]
+        },
+        {
+          "id": "router",
+          "step": "02",
+          "label": "Adaptive Model Router",
+          "layer": "ROUTING",
+          "latency": "6ms overhead",
+          "control": "Multi-provider failover",
+          "description": "Routes simple tasks to fast compact models and complex reasoning to frontier models with automatic failover.",
+          "specs": [
+            "Cost-aware tiering",
+            "Regional residency pinning",
+            "Automatic circuit breaker"
+          ]
+        },
+        {
+          "id": "hitl",
+          "step": "03",
+          "label": "Human-in-the-Loop Workbench",
+          "layer": "GOVERNANCE",
+          "latency": "Operator SLA",
+          "control": "Role-gated escalation",
+          "description": "Centralizes review queues across workflows so domain experts validate edge cases and feed back golden labels.",
+          "specs": [
+            "Keyboard-first review UI",
+            "Disagreement sampling",
+            "Active learning export"
+          ]
+        },
+        {
+          "id": "ci",
+          "step": "04",
+          "label": "Regression & Cost Telemetry",
+          "layer": "EVALOPS",
+          "latency": "Continuous CI",
+          "control": "Release blocker gates",
+          "description": "Runs nightly benchmark suites against real edge cases before any prompt, retriever, or model upgrade ships.",
+          "specs": [
+            "Side-by-side model diff",
+            "Latency & $/task alerts",
+            "Executive ROI scorecard"
+          ]
+        }
+      ]
+    }
+  ],
+  "faqs": [
+    {
+      "question": "What if we do not know where to start?",
+      "answer": "Start with a discovery conversation. We map a repeated task, its owner, inputs and current effort, then identify a realistic starting point before proposing a build."
+    },
+    {
+      "question": "Do you train our teams?",
+      "answer": "Yes. Enablement is part of the approach: role-specific workshops, practical exercises, clear review responsibilities and a playbook your team can use."
+    },
+    {
+      "question": "Where will our data and systems run?",
+      "answer": "We design for your organisation's approved environment. Hosting, model providers, data boundaries and access permissions are agreed during scoping. Any external service must be approved by your organisation."
+    },
+    {
+      "question": "Is every solution customised?",
+      "answer": "Yes. We start with your requirements and design around your people, approved data and existing systems. Scope and deliverables are agreed specifically for your organisation."
+    },
+    {
+      "question": "How are engagements priced?",
+      "answer": "Pricing depends on scope, integrations, data readiness and support. Deliverables, fees and acceptance criteria are agreed in a proposal before implementation."
+    },
+    {
+      "question": "What will you need from our team?",
+      "answer": "A workflow owner, access to approved examples and short review sessions. We agree responsibilities and availability before starting so the project fits how your team works."
+    },
+    {
+      "question": "What happens after launch?",
+      "answer": "The operating plan covers documentation, ownership, monitoring and evaluation. Ongoing maintenance, support and additional workflows are agreed with your team."
+    }
+  ]
+}
