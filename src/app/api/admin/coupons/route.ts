@@ -6,6 +6,7 @@ import {
   formatZodError,
 } from "@/lib/security/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { formatSupabaseMutationError } from "@/lib/supabase/errors";
 import { requireRole } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Coupon } from "@/types/database";
@@ -142,7 +143,12 @@ export async function POST(request: NextRequest) {
         }
         console.error("[admin/coupons] Insert error:", error);
         return NextResponse.json(
-          { error: "Failed to create coupon." },
+          {
+            error: formatSupabaseMutationError(
+              error,
+              "Failed to create coupon."
+            ),
+          },
           { status: 500 }
         );
       }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { SEED_COLLECTIONS } from "@/data/seed";
 import {
   getPublicCollections,
   getPublicProducts,
@@ -31,7 +32,11 @@ function parseValidCollectionSlug(rawSlug: string): string | null {
 
 export async function generateStaticParams() {
   const collections = await getPublicCollections();
-  return collections.map((collection) => ({ slug: collection.slug }));
+  const slugs = collections.map((collection) => ({ slug: collection.slug }));
+  if (slugs.length > 0) {
+    return slugs;
+  }
+  return SEED_COLLECTIONS.map((collection) => ({ slug: collection.slug }));
 }
 
 export async function generateMetadata({

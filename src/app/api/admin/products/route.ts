@@ -7,6 +7,7 @@ import {
   formatZodError,
 } from "@/lib/security/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { formatSupabaseMutationError } from "@/lib/supabase/errors";
 import { requireRole } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { FabricDetailStory, Product, ProductVariant } from "@/types/database";
@@ -105,10 +106,11 @@ function normalizeVariantsInput(
 }
 
 function revalidateProductCaches(slug?: string) {
-  revalidateTag("products", "max");
+  revalidateTag("products", { expire: 0 });
   if (slug) {
-    revalidateTag(`product-${slug}`, "max");
+    revalidateTag(`product-${slug}`, { expire: 0 });
   }
+  revalidatePath("/", "layout");
   revalidatePath("/");
   revalidatePath("/collections");
   revalidatePath("/collections/[slug]", "page");
@@ -248,7 +250,12 @@ export async function POST(request: NextRequest) {
       if (productError || !insertedProduct) {
         console.error("[admin/products] Product insert error:", productError);
         return NextResponse.json(
-          { error: "Failed to create product." },
+          {
+            error: formatSupabaseMutationError(
+              productError,
+              "Failed to create product."
+            ),
+          },
           { status: 500 }
         );
       }
@@ -272,7 +279,12 @@ export async function POST(request: NextRequest) {
         }
         console.error("[admin/products] Variant insert error:", variantsError);
         return NextResponse.json(
-          { error: "Failed to create product variants." },
+          {
+            error: formatSupabaseMutationError(
+              variantsError,
+              "Failed to create product variants."
+            ),
+          },
           { status: 500 }
         );
       }

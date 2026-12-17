@@ -17,9 +17,13 @@ export const festiveSaleThemePlugin: SeasonalThemePlugin = {
   ...SEASONAL_THEME_MANIFESTS["festive-sale"],
   cssVars: {
     "--seasonal-banner-bg": "#1A1A1A",
-    "--seasonal-banner-fg": "#DFC37D",
-    "--seasonal-accent": "#C9A24D",
-    "--seasonal-glow": "rgba(201, 162, 77, 0.22)",
+    "--seasonal-banner-fg": "#F8EDDA",
+    "--seasonal-accent": "#DFC37D",
+    "--seasonal-glow": "rgba(201, 162, 77, 0.28)",
+    "--seasonal-header-border": "#874E2B",
+    "--seasonal-footer-bg": "#1F1317",
+    "--seasonal-badge-bg": "#1A1A1A",
+    "--seasonal-badge-fg": "#DFC37D",
   },
   HeroOrnament: FestiveSaleHeroOrnament,
 };

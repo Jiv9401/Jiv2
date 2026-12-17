@@ -82,7 +82,7 @@ function getSeedProductsFiltered(options?: {
 
 export async function getPublicSiteSettings(): Promise<SiteSettings> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("minutes");
   cacheTag("site-settings");
 
   const supabase = createPublicSupabaseClient();
@@ -97,6 +97,13 @@ export async function getPublicSiteSettings(): Promise<SiteSettings> {
     .maybeSingle();
 
   if (error || !data) {
+    if (error) {
+      console.warn(
+        "[public-catalog] site_settings read fallback:",
+        error.code,
+        error.message
+      );
+    }
     return withSiteSettingsDefaults(SEED_SITE_SETTINGS);
   }
 

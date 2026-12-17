@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import { cn } from "@/lib/utils";
 
@@ -22,15 +23,25 @@ export function SeasonalBanner({
   className,
 }: SeasonalBannerProps) {
   const { activeThemeId, activePlugin } = useSeasonalTheme();
+  const { config } = useStorefrontConfig();
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) {
     return null;
   }
 
+  const effectiveAnnouncement = config.loaded
+    ? config.announcement_text
+    : announcementText;
+
+  // When default Heritage Classic theme is active and Admin turned off the announcement bar, hide it.
+  if (activeThemeId === "default" && effectiveAnnouncement === null) {
+    return null;
+  }
+
   const copy =
-    activeThemeId === "default" && announcementText?.trim()
-      ? announcementText.trim()
+    activeThemeId === "default" && effectiveAnnouncement?.trim()
+      ? effectiveAnnouncement.trim()
       : activePlugin.bannerCopy;
 
   const badgeLabel = activePlugin.badgeText?.trim() ?? "";

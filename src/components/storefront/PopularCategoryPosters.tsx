@@ -9,6 +9,7 @@ import {
   HeritageLoomOrnament,
   SilkThreadDivider,
 } from "@/components/storefront/MotionAccents";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import type { PopularCategoryPosterConfig } from "@/types/database";
 
 const FALLBACK_POSTER_IMAGE =
@@ -22,25 +23,14 @@ export function PopularCategoryPosters({
   posters: initialPosters,
 }: PopularCategoryPostersProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
-  const [livePosters, setLivePosters] = React.useState<
-    PopularCategoryPosterConfig[] | null
-  >(null);
+  const { config } = useStorefrontConfig();
 
-  React.useEffect(() => {
-    let active = true;
-    void fetch("/api/storefront/config", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg: { popular_categories?: PopularCategoryPosterConfig[] } | null) => {
-        if (!active || !Array.isArray(cfg?.popular_categories)) return;
-        setLivePosters(cfg.popular_categories);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const sourcePosters =
+    config.loaded && config.popular_categories?.length
+      ? config.popular_categories
+      : initialPosters;
 
-  const activePosters = [...(livePosters ?? initialPosters)]
+  const activePosters = [...sourcePosters]
     .filter((poster) => poster.enabled)
     .sort((a, b) => a.order - b.order);
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
 import { AdminReturnPatchSchema, formatZodError } from "@/lib/security/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { formatSupabaseMutationError } from "@/lib/supabase/errors";
 import { requireRole } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { ReturnExchangeRequest } from "@/types/database";
@@ -50,7 +51,12 @@ export async function PATCH(request: NextRequest) {
       if (error) {
         console.error("[admin/returns] DB error:", error);
         return NextResponse.json(
-          { error: "Failed to update return request." },
+          {
+            error: formatSupabaseMutationError(
+              error,
+              "Failed to update return request."
+            ),
+          },
           { status: 500 }
         );
       }

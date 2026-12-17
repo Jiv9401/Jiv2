@@ -24,8 +24,16 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   isDemoModeAllowed,
   isPublicStoreFallbackAllowed,
+  isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase/config";
+import {
+  DatabaseSetupError,
+  formatSupabaseMutationError,
+  isMissingSchemaError,
+  isPermissionDeniedError,
+  type DatabaseHealthStatus,
+} from "@/lib/supabase/errors";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   AccountingLedgerEntry,
@@ -125,12 +133,91 @@ function mergePartialStoreConfig(
   });
 }
 
+export async function checkDatabaseHealth(): Promise<DatabaseHealthStatus> {
+  const fixSqlPath = "supabase/migrations/002_repair_grants_and_site_settings.sql";
+
+  if (!isSupabaseConfigured()) {
+    return {
+      ok: false,
+      code: "ENV_MISSING",
+      message:
+        "Supabase public environment variables (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY) are not configured.",
+      requiresGrantMigration: false,
+      fixSqlPath,
+    };
+  }
+
+  if (!isSupabaseAdminConfigured()) {
+    return {
+      ok: false,
+      code: "SERVICE_ROLE_MISSING",
+      message:
+        "SUPABASE_SERVICE_ROLE_KEY is not configured in environment variables, so Admin writes cannot bypass RLS.",
+      requiresGrantMigration: false,
+      fixSqlPath,
+    };
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    return {
+      ok: false,
+      code: "ADMIN_CLIENT_UNAVAILABLE",
+      message: "Supabase admin client could not be initialized.",
+      requiresGrantMigration: false,
+      fixSqlPath,
+    };
+  }
+
+  const { error } = await admin
+    .from("site_settings")
+    .select("id, store_config, exchange_policy")
+    .eq("id", "global")
+    .limit(1);
+
+  if (error) {
+    const needsSql = isPermissionDeniedError(error) || isMissingSchemaError(error);
+    return {
+      ok: false,
+      code: error.code ?? null,
+      message: formatSupabaseMutationError(
+        error,
+        "Supabase database access failed."
+      ),
+      requiresGrantMigration: needsSql,
+      fixSqlPath,
+    };
+  }
+
+  return {
+    ok: true,
+    code: null,
+    message: null,
+    requiresGrantMigration: false,
+    fixSqlPath,
+  };
+}
+
 export async function getSiteSettings(): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) {
     return isPublicStoreFallbackAllowed()
       ? withSiteSettingsDefaults(demoStore.siteSettings)
       : withSiteSettingsDefaults(null);
   }
+
+  const admin = createSupabaseAdminClient();
+  if (admin) {
+    const { data, error } = await admin
+      .from("site_settings")
+      .select("*")
+      .eq("id", "global")
+      .maybeSingle();
+
+    if (!error && data) {
+      return withSiteSettingsDefaults(data as Partial<SiteSettings>);
+    }
+  }
+
   const supabase = await createSupabaseServerClient();
   if (!supabase) return withSiteSettingsDefaults(null);
 
@@ -147,107 +234,110 @@ export async function updateSiteSettings(
   patch: Partial<SiteSettings>
 ): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) {
-    if (!isDemoModeAllowed()) {
-      throw new Error("Supabase is not configured.");
-    }
+    throw new DatabaseSetupError(
+      "Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY) are not configured.",
+      { code: "ENV_MISSING" }
+    );
+  }
 
-    const current = withSiteSettingsDefaults(demoStore.siteSettings);
-    const nextSettings: SiteSettings = {
-      ...current,
-      ...(patch.active_theme_id !== undefined
-        ? { active_theme_id: patch.active_theme_id }
-        : {}),
-      ...(patch.announcement_text !== undefined
-        ? { announcement_text: patch.announcement_text }
-        : {}),
-      ...(patch.hero_headline !== undefined
-        ? { hero_headline: patch.hero_headline }
-        : {}),
-      ...(patch.hero_subheadline !== undefined
-        ? { hero_subheadline: patch.hero_subheadline }
-        : {}),
-      ...(patch.hero_media_url !== undefined
-        ? { hero_media_url: patch.hero_media_url }
-        : {}),
-      ...(patch.free_shipping_threshold_inr !== undefined
-        ? { free_shipping_threshold_inr: patch.free_shipping_threshold_inr }
-        : {}),
-      ...(patch.fall_pico_fee_inr !== undefined
-        ? { fall_pico_fee_inr: patch.fall_pico_fee_inr }
-        : {}),
-      ...(patch.blouse_stitching_fee_inr !== undefined
-        ? { blouse_stitching_fee_inr: patch.blouse_stitching_fee_inr }
-        : {}),
-      exchange_policy: patch.exchange_policy
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    throw new DatabaseSetupError(
+      "SUPABASE_SERVICE_ROLE_KEY is missing in environment variables.",
+      { code: "SERVICE_ROLE_MISSING" }
+    );
+  }
+
+  const { data: existingRow, error: readError } = await admin
+    .from("site_settings")
+    .select("*")
+    .eq("id", "global")
+    .maybeSingle();
+
+  if (readError) {
+    const needsSql =
+      isPermissionDeniedError(readError) || isMissingSchemaError(readError);
+    throw new DatabaseSetupError(
+      formatSupabaseMutationError(readError, "Unable to read site_settings."),
+      {
+        code: readError.code ?? null,
+        requiresGrantMigration: needsSql,
+      }
+    );
+  }
+
+  const current = withSiteSettingsDefaults(
+    existingRow as Partial<SiteSettings> | null
+  );
+
+  const fullRow = {
+    id: "global",
+    active_theme_id:
+      patch.active_theme_id !== undefined
+        ? patch.active_theme_id
+        : current.active_theme_id,
+    announcement_text:
+      patch.announcement_text !== undefined
+        ? patch.announcement_text
+        : current.announcement_text,
+    hero_headline:
+      patch.hero_headline !== undefined
+        ? patch.hero_headline
+        : current.hero_headline,
+    hero_subheadline:
+      patch.hero_subheadline !== undefined
+        ? patch.hero_subheadline
+        : current.hero_subheadline,
+    hero_media_url:
+      patch.hero_media_url !== undefined
+        ? patch.hero_media_url
+        : current.hero_media_url,
+    free_shipping_threshold_inr:
+      patch.free_shipping_threshold_inr !== undefined
+        ? patch.free_shipping_threshold_inr
+        : current.free_shipping_threshold_inr,
+    fall_pico_fee_inr:
+      patch.fall_pico_fee_inr !== undefined
+        ? patch.fall_pico_fee_inr
+        : current.fall_pico_fee_inr,
+    blouse_stitching_fee_inr:
+      patch.blouse_stitching_fee_inr !== undefined
+        ? patch.blouse_stitching_fee_inr
+        : current.blouse_stitching_fee_inr,
+    exchange_policy:
+      patch.exchange_policy !== undefined
         ? mergeExchangePolicyDefaults({
             ...current.exchange_policy,
             ...patch.exchange_policy,
           })
         : mergeExchangePolicyDefaults(current.exchange_policy),
-      store_config: patch.store_config
+    store_config:
+      patch.store_config !== undefined
         ? mergePartialStoreConfig(
             mergeStoreConfigDefaults(current.store_config),
             patch.store_config
           )
         : mergeStoreConfigDefaults(current.store_config),
-      updated_at: new Date().toISOString(),
-    };
-
-    demoStore.siteSettings = withSiteSettingsDefaults(nextSettings);
-    return demoStore.siteSettings;
-  }
-
-  const admin = createSupabaseAdminClient();
-  if (!admin) throw new Error("Supabase admin client not configured");
-
-  const current = await getSiteSettings();
-  const nextPatch: Partial<SiteSettings> = {};
-
-  if (patch.active_theme_id !== undefined) {
-    nextPatch.active_theme_id = patch.active_theme_id;
-  }
-  if (patch.announcement_text !== undefined) {
-    nextPatch.announcement_text = patch.announcement_text;
-  }
-  if (patch.hero_headline !== undefined) {
-    nextPatch.hero_headline = patch.hero_headline;
-  }
-  if (patch.hero_subheadline !== undefined) {
-    nextPatch.hero_subheadline = patch.hero_subheadline;
-  }
-  if (patch.hero_media_url !== undefined) {
-    nextPatch.hero_media_url = patch.hero_media_url;
-  }
-  if (patch.free_shipping_threshold_inr !== undefined) {
-    nextPatch.free_shipping_threshold_inr = patch.free_shipping_threshold_inr;
-  }
-  if (patch.fall_pico_fee_inr !== undefined) {
-    nextPatch.fall_pico_fee_inr = patch.fall_pico_fee_inr;
-  }
-  if (patch.blouse_stitching_fee_inr !== undefined) {
-    nextPatch.blouse_stitching_fee_inr = patch.blouse_stitching_fee_inr;
-  }
-  if (patch.exchange_policy !== undefined) {
-    nextPatch.exchange_policy = mergeExchangePolicyDefaults({
-      ...current.exchange_policy,
-      ...patch.exchange_policy,
-    });
-  }
-  if (patch.store_config !== undefined) {
-    nextPatch.store_config = mergePartialStoreConfig(
-      mergeStoreConfigDefaults(current.store_config),
-      patch.store_config
-    );
-  }
+  };
 
   const { data, error } = await admin
     .from("site_settings")
-    .update(nextPatch)
-    .eq("id", "global")
+    .upsert(fullRow, { onConflict: "id" })
     .select("*")
     .single();
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    const needsSql =
+      isPermissionDeniedError(error) || isMissingSchemaError(error);
+    throw new DatabaseSetupError(
+      formatSupabaseMutationError(error, "Failed to update site settings."),
+      {
+        code: error.code ?? null,
+        requiresGrantMigration: needsSql,
+      }
+    );
+  }
+
   return withSiteSettingsDefaults(data as Partial<SiteSettings>);
 }
 

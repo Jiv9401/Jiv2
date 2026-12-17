@@ -20,8 +20,10 @@ import {
   X,
 } from "lucide-react";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { useStore } from "@/components/storefront/StoreProvider";
 import { RouteChangeObserver } from "@/components/storefront/RouteChangeObserver";
+import { safeClientHref } from "@/lib/security/client-url";
 import { cn } from "@/lib/utils";
 
 export interface StorefrontHeaderProps {
@@ -78,7 +80,21 @@ export function StorefrontHeader({
 }: StorefrontHeaderProps) {
   const router = useRouter();
   const { activePlugin } = useSeasonalTheme();
+  const { config } = useStorefrontConfig();
   const store = useStore();
+
+  const navItems: NavItem[] = (() => {
+    if (!config.loaded || !config.header_menu?.length) {
+      return PRIMARY_NAV_ITEMS;
+    }
+    const enabledItems = config.header_menu
+      .filter((item) => item.enabled && item.label.trim().length > 0)
+      .map((item) => ({
+        label: item.label.trim(),
+        href: safeClientHref(item.href, "/"),
+      }));
+    return enabledItems.length > 0 ? enabledItems : PRIMARY_NAV_ITEMS;
+  })();
 
   const resolvedBagCount = bagCount ?? store.bagCount;
   const resolvedWishlistCount = wishlistCount ?? store.wishlistCount;
@@ -131,7 +147,10 @@ export function StorefrontHeader({
   return (
     <header
       data-seasonal-theme={activePlugin.id}
-      className="sticky top-0 z-40 w-full border-b border-[#E7DED2] bg-[#FCF9F3]/95 text-[#2D2020] backdrop-blur-md"
+      style={{
+        borderBottomColor: "var(--seasonal-header-border, #E7DED2)",
+      }}
+      className="sticky top-0 z-40 w-full border-b bg-[#FCF9F3]/95 text-[#2D2020] backdrop-blur-md transition-colors duration-300"
     >
       <RouteChangeObserver onRouteChange={handleRouteChange} />
       <Suspense fallback={null}>
@@ -159,13 +178,33 @@ export function StorefrontHeader({
             )}
           </button>
 
-          <span className="hidden items-center gap-2 text-[10px] font-semibold tracking-[0.22em] text-[#695B53] uppercase lg:inline-flex">
+          {activePlugin.badgeText ? (
             <span
-              className="h-2 w-2 rounded-full bg-[#874E2B]"
-              aria-hidden="true"
-            />
-            {activePlugin.badgeText}
-          </span>
+              className="hidden items-center gap-2 border px-2.5 py-1 text-[10px] font-semibold tracking-[0.22em] uppercase lg:inline-flex"
+              style={{
+                backgroundColor: "var(--seasonal-badge-bg, #F3EADD)",
+                color: "var(--seasonal-badge-fg, #461D28)",
+                borderColor: "var(--seasonal-header-border, #E7DED2)",
+              }}
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: "var(--seasonal-accent, #874E2B)",
+                }}
+                aria-hidden="true"
+              />
+              {activePlugin.badgeText}
+            </span>
+          ) : (
+            <span className="hidden items-center gap-2 text-[10px] font-semibold tracking-[0.22em] text-[#695B53] uppercase lg:inline-flex">
+              <span
+                className="h-2 w-2 rounded-full bg-[#874E2B]"
+                aria-hidden="true"
+              />
+              Heritage Silk Atelier
+            </span>
+          )}
         </div>
 
         {/* Center: Maison Brand Wordmark */}
@@ -276,11 +315,11 @@ export function StorefrontHeader({
           aria-label="Primary saree collections"
           className="mx-auto flex max-w-7xl items-center justify-center gap-7 px-8 py-2.5 xl:gap-9"
         >
-          {PRIMARY_NAV_ITEMS.map((item) => {
+          {navItems.map((item, idx) => {
             const isActive = isNavItemActive(currentPath, item.href);
             return (
               <Link
-                key={item.href}
+                key={`${item.href}-${idx}`}
                 href={item.href}
                 className={cn(
                   "relative whitespace-nowrap py-1 text-[11px] font-medium tracking-[0.18em] uppercase transition-colors",
@@ -349,11 +388,11 @@ export function StorefrontHeader({
           className="border-t border-[#E7DED2] bg-[#FCF9F3] px-5 py-6 shadow-lg lg:hidden"
         >
           <nav aria-label="Mobile saree collections" className="space-y-1">
-            {PRIMARY_NAV_ITEMS.map((item) => {
+            {navItems.map((item, idx) => {
               const isActive = isNavItemActive(currentPath, item.href);
               return (
                 <Link
-                  key={item.href}
+                  key={`mob-${item.href}-${idx}`}
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(

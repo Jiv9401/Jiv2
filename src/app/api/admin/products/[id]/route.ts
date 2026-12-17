@@ -16,10 +16,11 @@ const DEFAULT_SAREE_IMAGE =
   "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1100&q=85";
 
 function revalidateProductCaches(slug?: string) {
-  revalidateTag("products", "max");
+  revalidateTag("products", { expire: 0 });
   if (slug) {
-    revalidateTag(`product-${slug}`, "max");
+    revalidateTag(`product-${slug}`, { expire: 0 });
   }
+  revalidatePath("/", "layout");
   revalidatePath("/");
   revalidatePath("/collections");
   revalidatePath("/collections/[slug]", "page");

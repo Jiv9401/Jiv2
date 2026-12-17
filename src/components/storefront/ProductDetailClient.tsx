@@ -29,6 +29,7 @@ import type {
 } from "@/types/database";
 import { Badge } from "@/components/ui/badge";
 import { useStore } from "@/components/storefront/StoreProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { MagneticButton } from "@/components/storefront/MagneticButton";
 import { SareeDrapeCard } from "@/components/storefront/SareeDrapeCard";
 import {
@@ -97,6 +98,7 @@ export function ProductDetailClient({
 }: ProductDetailClientProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { addItem, toggleWishlist, isWishlisted, openBag } = useStore();
+  const { config } = useStorefrontConfig();
 
   const defaultVariant =
     product.variants.find((v) => v.is_default) ??
@@ -138,8 +140,13 @@ export function ProductDetailClient({
   const safeSlideIndex = Math.min(activeSlideIndex, gallerySlides.length - 1);
   const activeSlide = gallerySlides[safeSlideIndex] ?? gallerySlides[0];
 
-  const fallPicoFee = settings.fall_pico_fee_inr ?? 750;
-  const blouseStitchingFee = settings.blouse_stitching_fee_inr ?? 2800;
+  const fallPicoFee =
+    (config.loaded ? config.fall_pico_fee_inr : settings.fall_pico_fee_inr) ??
+    750;
+  const blouseStitchingFee =
+    (config.loaded
+      ? config.blouse_stitching_fee_inr
+      : settings.blouse_stitching_fee_inr) ?? 2800;
 
   const customizationFee =
     (fallPicoAdded ? fallPicoFee : 0) +

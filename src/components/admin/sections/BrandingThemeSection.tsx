@@ -511,7 +511,7 @@ export function AdminBrandingThemeSection({
                   id="seo-title"
                   type="text"
                   required
-                  maxLength={70}
+                  maxLength={160}
                   value={seo.meta_title}
                   onChange={(e) =>
                     setSeo((prev) => ({ ...prev, meta_title: e.target.value }))
@@ -531,7 +531,7 @@ export function AdminBrandingThemeSection({
                   id="seo-desc"
                   rows={3}
                   required
-                  maxLength={160}
+                  maxLength={320}
                   value={seo.meta_description}
                   onChange={(e) =>
                     setSeo((prev) => ({

@@ -1,4 +1,5 @@
 import { extractPhoneLast10 } from "@/lib/auth/customer-session";
+import type { DatabaseHealthStatus } from "@/lib/supabase/errors";
 import type {
   AccountingLedgerEntry,
   AdminActivityLog,
@@ -178,6 +179,7 @@ export interface AdminDashboardPayload {
   subscribers: NewsletterSubscriber[];
   blockedNumbers: BlockedNumber[];
   activityLogs: AdminActivityLog[];
+  dbHealth?: DatabaseHealthStatus;
 }
 
 export interface BuildAdminDashboardInput {
@@ -198,6 +200,7 @@ export interface BuildAdminDashboardInput {
   subscribers?: NewsletterSubscriber[];
   blockedNumbers?: BlockedNumber[];
   activityLogs?: AdminActivityLog[];
+  dbHealth?: DatabaseHealthStatus;
 }
 
 export function parseAnalyticsWindowDays(
@@ -863,5 +866,6 @@ export function buildAdminDashboardPayload(
     subscribers: input.subscribers ?? [],
     blockedNumbers,
     activityLogs: input.activityLogs ?? [],
+    dbHealth: input.dbHealth,
   };
 }

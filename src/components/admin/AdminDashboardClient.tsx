@@ -654,6 +654,28 @@ export function AdminDashboardClient({
   const [recoveryNewPassword, setRecoveryNewPassword] = useState<string>("");
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [copiedRepairSql, setCopiedRepairSql] = useState(false);
+
+  const handleCopyRepairSql = async () => {
+    const sql = `-- Run in Supabase SQL Editor to enable Admin CMS & Storefront access
+grant usage on schema public to postgres, anon, authenticated, service_role;
+insert into public.site_settings (id) values ('global') on conflict (id) do nothing;
+grant all privileges on all tables in schema public to postgres, service_role;
+grant all privileges on all sequences in schema public to postgres, service_role;
+grant all privileges on all functions in schema public to postgres, service_role;
+grant select on public.collections, public.products, public.product_variants, public.reviews, public.site_settings, public.coupons to anon, authenticated;
+grant insert on public.analytics_events, public.customer_enquiries, public.newsletter_subscribers to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+notify pgrst, 'reload schema';`;
+    try {
+      await navigator.clipboard.writeText(sql);
+      setCopiedRepairSql(true);
+      setTimeout(() => setCopiedRepairSql(false), 3000);
+    } catch {
+      setCopiedRepairSql(false);
+    }
+  };
 
   const applyDashboardResult = useCallback((result: DashboardFetchResult) => {
     if (result.kind === "unauthorized") {
@@ -1366,6 +1388,54 @@ export function AdminDashboardClient({
             )}
           </div>
 
+          {data?.dbHealth && !data.dbHealth.ok ? (
+            <div
+              role="alert"
+              className="mb-6 border border-[#8C4A30] bg-[#F3EADD] px-4 py-4 text-xs text-[#31121B]"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#8C4A30]"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-bold tracking-[0.08em] text-[#461D28] uppercase">
+                      Supabase Database Action Required
+                      {data.dbHealth.code ? ` (${data.dbHealth.code})` : ""}
+                    </p>
+                    <p className="leading-relaxed text-[#2D2020]">
+                      {data.dbHealth.message}
+                    </p>
+                    {data.dbHealth.requiresGrantMigration ? (
+                      <p className="text-[11px] text-[#695B53]">
+                        Open your Supabase Dashboard → SQL Editor and run{" "}
+                        <code className="bg-white px-1.5 py-0.5 font-mono text-[#461D28]">
+                          {data.dbHealth.fixSqlPath}
+                        </code>{" "}
+                        so Admin changes save and apply across every Storefront
+                        section.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                {data.dbHealth.requiresGrantMigration ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyRepairSql()}
+                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 bg-[#461D28] px-3.5 py-1.5 text-[11px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B]"
+                  >
+                    <span>
+                      {copiedRepairSql
+                        ? "Copied Repair SQL!"
+                        : "Copy Repair SQL"}
+                    </span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           {error && (
             <div
               role="alert"
@@ -1419,7 +1489,6 @@ export function AdminDashboardClient({
               )}
               {activeSection === "marketing" && (
                 <AdminMarketingPixelSection
-                  key={`marketing-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
@@ -1438,7 +1507,6 @@ export function AdminDashboardClient({
               )}
               {activeSection === "returns" && (
                 <AdminReturnsExchangesSection
-                  key={`returns-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
@@ -1457,35 +1525,30 @@ export function AdminDashboardClient({
               )}
               {activeSection === "home-builder" && (
                 <AdminHomeBuilderSection
-                  key={`hb-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
               )}
               {activeSection === "branding" && (
                 <AdminBrandingThemeSection
-                  key={`brand-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
               )}
               {activeSection === "whatsapp" && (
                 <AdminWhatsAppSection
-                  key={`wa-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
               )}
               {activeSection === "payments" && (
                 <AdminPaymentsCodSection
-                  key={`pay-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />
               )}
               {activeSection === "couriers" && (
                 <AdminCouriersSection
-                  key={`cour-${data.settings.updated_at}`}
                   data={data}
                   onRefresh={refresh}
                 />

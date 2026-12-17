@@ -221,7 +221,9 @@ export function AdminHomeBuilderSection({
       {
         store_config: {
           home_sections: homeSections.map((s, idx) => ({
-            ...s,
+            id: s.id,
+            label: s.label,
+            enabled: Boolean(s.enabled),
             order: idx + 1,
           })),
         },
@@ -255,9 +257,10 @@ export function AdminHomeBuilderSection({
     e.preventDefault();
     const cleaned = headerMenu
       .map((item) => ({
-        ...item,
+        id: item.id,
         label: item.label.trim(),
         href: item.href.trim() || "/",
+        enabled: Boolean(item.enabled),
       }))
       .filter((item) => item.label.length > 0);
     await patchSettings(
@@ -314,7 +317,6 @@ export function AdminHomeBuilderSection({
     e.preventDefault();
     const cleanedPosters = categoryPosters
       .map((poster, idx) => ({
-        ...poster,
         id: poster.id.trim() || `cat-poster-${idx + 1}`,
         title: poster.title.trim(),
         subtitle: poster.subtitle.trim(),
@@ -323,6 +325,7 @@ export function AdminHomeBuilderSection({
         frameTint: /^#[0-9A-Fa-f]{6}$/.test(poster.frameTint.trim())
           ? poster.frameTint.trim()
           : "#F3EADD",
+        enabled: Boolean(poster.enabled),
         order: idx + 1,
       }))
       .filter((poster) => poster.title.length > 0 && poster.imageUrl.length > 0);
@@ -350,7 +353,6 @@ export function AdminHomeBuilderSection({
     e.preventDefault();
     const cleanedReels = reels
       .map((reel, idx) => ({
-        ...reel,
         id: reel.id.trim() || `reel-${idx + 1}`,
         title: reel.title.trim(),
         subtitle: reel.subtitle.trim(),
@@ -358,6 +360,7 @@ export function AdminHomeBuilderSection({
         imageUrl: reel.imageUrl.trim(),
         videoUrl: reel.videoUrl?.trim() ? reel.videoUrl.trim() : null,
         durationLabel: reel.durationLabel.trim() || "0:18",
+        enabled: Boolean(reel.enabled),
       }))
       .filter((reel) => reel.title.length > 0 && reel.imageUrl.length > 0);
 

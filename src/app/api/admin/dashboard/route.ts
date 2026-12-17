@@ -4,6 +4,7 @@ import {
   type AnalyticsWindowDays,
 } from "@/lib/admin/analytics";
 import {
+  checkDatabaseHealth,
   getActivityLogs,
   getAnalyticsEvents,
   getBlockedNumbers,
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest) {
       subscribers,
       blockedNumbers,
       activityLogs,
+      dbHealth,
     ] = await Promise.all([
       getOrders(),
       getLedgerEntries(),
@@ -70,6 +72,7 @@ export async function GET(request: NextRequest) {
       getNewsletterSubscribers(),
       getBlockedNumbers(),
       getActivityLogs(),
+      checkDatabaseHealth(),
     ]);
 
     const payload = buildAdminDashboardPayload({
@@ -88,6 +91,7 @@ export async function GET(request: NextRequest) {
       subscribers,
       blockedNumbers,
       activityLogs,
+      dbHealth,
       mode: session.mode,
       user: {
         id: session.userId,

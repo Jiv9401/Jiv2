@@ -5,6 +5,7 @@ import {
   AdminSettingsPatchSchema,
   formatZodError,
 } from "@/lib/security/validation";
+import { DatabaseSetupError } from "@/lib/supabase/errors";
 import { requireRole } from "@/lib/supabase/auth";
 import type {
   ExchangeReturnPolicy,
@@ -97,10 +98,16 @@ export async function PATCH(request: NextRequest) {
     });
 
     revalidateTag("site-settings", { expire: 0 });
+    revalidatePath("/", "layout");
     revalidatePath("/");
-    revalidatePath("/exchange-and-returns");
     revalidatePath("/collections");
+    revalidatePath("/collections/[slug]", "page");
     revalidatePath("/sarees/[slug]", "page");
+    revalidatePath("/exchange-and-returns");
+    revalidatePath("/track-order");
+    revalidatePath("/checkout");
+    revalidatePath("/account");
+    revalidatePath("/wishlist");
 
     return NextResponse.json({ settings });
   } catch (err) {
@@ -116,9 +123,24 @@ export async function PATCH(request: NextRequest) {
         { status: 403 }
       );
     }
+    if (err instanceof DatabaseSetupError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: err.code,
+          requiresGrantMigration: err.requiresGrantMigration,
+        },
+        { status: err.code === "42501" ? 403 : 503 }
+      );
+    }
     console.error("[admin/settings] Unexpected error:", err);
     return NextResponse.json(
-      { error: "Failed to update site settings." },
+      {
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : "Failed to update site settings.",
+      },
       { status: 500 }
     );
   }

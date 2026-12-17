@@ -752,3 +752,35 @@ create policy "Staff update saree media"
 create policy "Staff delete saree media"
   on storage.objects for delete
   using (bucket_id = 'saree-media' and public.is_staff());
+
+-- ----------------------------------------------------------------------------
+-- 11. Role Privileges (Required for Supabase API & service_role access)
+-- ----------------------------------------------------------------------------
+grant usage on schema public to postgres, anon, authenticated, service_role;
+
+grant all privileges on all tables in schema public to postgres, service_role;
+grant all privileges on all sequences in schema public to postgres, service_role;
+grant all privileges on all functions in schema public to postgres, service_role;
+
+alter default privileges in schema public
+  grant all on tables to postgres, service_role;
+alter default privileges in schema public
+  grant all on sequences to postgres, service_role;
+alter default privileges in schema public
+  grant all on functions to postgres, service_role;
+
+grant select on public.collections,
+  public.products,
+  public.product_variants,
+  public.reviews,
+  public.site_settings,
+  public.coupons
+to anon, authenticated;
+
+grant insert on public.analytics_events,
+  public.customer_enquiries,
+  public.newsletter_subscribers
+to anon, authenticated;
+
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

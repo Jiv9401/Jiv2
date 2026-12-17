@@ -3,7 +3,9 @@ import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { ThemeEngineProvider } from "@/themes/ThemeEngineProvider";
+import { StorefrontConfigProvider } from "@/components/storefront/StorefrontConfigProvider";
 import { StoreProvider } from "@/components/storefront/StoreProvider";
+import { MetaPixel } from "@/components/storefront/MetaPixel";
 import { CartDrawer } from "@/components/storefront/CartDrawer";
 import { GlobalQuickViewModal } from "@/components/storefront/GlobalQuickViewModal";
 
@@ -80,11 +82,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)] font-sans">
         <SmoothScrollProvider>
           <ThemeEngineProvider initialThemeId="default">
-            <StoreProvider>
-              {children}
-              <CartDrawer />
-              <GlobalQuickViewModal />
-            </StoreProvider>
+            <StorefrontConfigProvider>
+              <StoreProvider>
+                {children}
+                <CartDrawer />
+                <GlobalQuickViewModal />
+                <MetaPixel />
+              </StoreProvider>
+            </StorefrontConfigProvider>
           </ThemeEngineProvider>
         </SmoothScrollProvider>
       </body>

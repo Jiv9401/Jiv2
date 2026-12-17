@@ -12,6 +12,7 @@ import {
   registerGsapPlugins,
 } from "@/lib/motion/gsap";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import type { SiteSettings } from "@/types/database";
 
@@ -72,6 +73,7 @@ export function HeroReveal({
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
   const { activePlugin } = useSeasonalTheme();
+  const { config } = useStorefrontConfig();
   const HeroOrnament = activePlugin.HeroOrnament;
 
   const rootRef = useRef<HTMLElement | null>(null);
@@ -154,13 +156,19 @@ export function HeroReveal({
   };
 
   const heroImageSrc = safeClientMediaSrc(
-    settings.hero_media_url,
+    config.loaded && config.hero_media_url
+      ? config.hero_media_url
+      : settings.hero_media_url,
     FALLBACK_HERO_IMAGE
   );
   const heroHeadline =
-    settings.hero_headline || "Woven in Gold. Draped in Heritage.";
+    (config.loaded && config.hero_headline
+      ? config.hero_headline
+      : settings.hero_headline) || "Woven in Gold. Draped in Heritage.";
   const heroSubheadline =
-    settings.hero_subheadline ||
+    (config.loaded && config.hero_subheadline
+      ? config.hero_subheadline
+      : settings.hero_subheadline) ||
     "Heirloom Katan Banarasi, Temple Kanjeevaram & Hand-Painted Organza couture crafted by fifth-generation master karigars.";
 
   return (
