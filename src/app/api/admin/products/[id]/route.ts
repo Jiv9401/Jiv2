@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-import { getDemoStoreMutable } from "@/lib/data/store";
+import {
+  getDemoStoreMutable,
+  resolveOrSeedSupabaseCollectionId,
+} from "@/lib/data/store";
 import { isValidProductOrCollectionId } from "@/lib/security/sanitize";
 import {
   AdminProductPatchSchema,
@@ -207,24 +210,31 @@ export async function PATCH(
       const existingProduct = existingRow as unknown as Product;
 
       if (typeof productPatch.collection_id === "string") {
-        const { data: colRow, error: colErr } = await admin
-          .from("collections")
-          .select("id")
-          .eq("id", productPatch.collection_id)
-          .maybeSingle();
-        if (colErr) {
-          console.error("[admin/products/id] Collection check error:", colErr);
+        const resolvedCol = await resolveOrSeedSupabaseCollectionId(
+          admin,
+          productPatch.collection_id,
+          body.collection_slug
+        );
+        if (resolvedCol.errorMessage) {
+          console.error(
+            "[admin/products/id] Collection check error:",
+            resolvedCol.errorMessage
+          );
           return NextResponse.json(
-            { error: "Failed to verify collection." },
+            { error: resolvedCol.errorMessage },
             { status: 500 }
           );
         }
-        if (!colRow) {
+        if (!resolvedCol.collectionId) {
           return NextResponse.json(
             { error: "Invalid collection_id: collection not found." },
             { status: 400 }
           );
         }
+        if (resolvedCol.seeded) {
+          revalidateTag("collections", { expire: 0 });
+        }
+        productPatch.collection_id = resolvedCol.collectionId;
       }
 
       if (Object.keys(productPatch).length > 0) {

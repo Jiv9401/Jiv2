@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
+import { SEED_COLLECTIONS } from "@/data/seed";
 import type { Product, ProductVariant } from "@/types/database";
 import { safeClientMediaSrc } from "@/lib/security/client-url";
 import { notifyStorefrontUpdated } from "@/components/storefront/StorefrontConfigProvider";
@@ -397,14 +398,13 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     }
   }
 
+  const availableCollections = useMemo(
+    () => (data.collections.length > 0 ? data.collections : SEED_COLLECTIONS),
+    [data.collections]
+  );
+
   function openNewModal() {
-    if (data.collections.length === 0) {
-      setCatalogError(
-        "Create a collection or import the default heritage catalog first so your new saree has a valid collection."
-      );
-      return;
-    }
-    const defaultCol = data.collections[0].id;
+    const defaultCol = availableCollections[0]?.id ?? "col-bridal";
     setDraft(productToDraft(null, defaultCol));
     setModalError(null);
     setModalOpen(true);
@@ -476,7 +476,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   }
 
   function openEditModal(product: Product) {
-    const defaultCol = data.collections[0]?.id ?? "col-bridal";
+    const defaultCol = availableCollections[0]?.id ?? "col-bridal";
     setDraft(productToDraft(product, defaultCol));
     setModalError(null);
     setModalOpen(true);
@@ -544,7 +544,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
         throw new Error("At least one shade/SKU variant is required.");
       }
 
-      const selectedCol = data.collections.find(
+      const selectedCol = availableCollections.find(
         (c) => c.id === draft.collection_id
       );
 
@@ -1239,12 +1239,17 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                     }
                     className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm focus:border-[#461D28] focus:outline-none"
                   >
-                    {data.collections.map((col) => (
+                    {availableCollections.map((col) => (
                       <option key={col.id} value={col.id}>
                         {col.name}
                       </option>
                     ))}
                   </select>
+                  {data.collections.length === 0 ? (
+                    <p className="mt-1 text-[10px] text-[#874E2B]">
+                      Selected preset collection will be auto-created in Supabase when you save.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>

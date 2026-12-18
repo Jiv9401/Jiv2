@@ -839,3 +839,105 @@ export async function recordAdminActivity(input: {
 export function getDemoStoreMutable() {
   return demoStore;
 }
+
+/**
+ * Resolves a product's target collection_id to a valid Postgres UUID row in
+ * Supabase `collections`. Prevents 22P02 UUID cast errors when legacy or preset
+ * IDs (e.g. `col-bridal`) or slugs are submitted before collections are seeded.
+ */
+export async function resolveOrSeedSupabaseCollectionId(
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  rawCollectionId: string,
+  rawCollectionSlug?: string
+): Promise<{
+  collectionId: string | null;
+  seeded?: boolean;
+  errorMessage?: string;
+}> {
+  const trimmedId = rawCollectionId.trim();
+
+  if (isValidUuid(trimmedId)) {
+    const { data: row, error } = await admin
+      .from("collections")
+      .select("id")
+      .eq("id", trimmedId)
+      .maybeSingle();
+
+    if (error) {
+      return {
+        collectionId: null,
+        errorMessage: formatSupabaseMutationError(
+          error,
+          "Failed to verify collection."
+        ),
+      };
+    }
+    if (row?.id) {
+      return { collectionId: row.id as string };
+    }
+  }
+
+  const candidateSlug = (
+    rawCollectionSlug?.trim() ||
+    trimmedId.replace(/^col-/, "")
+  )
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  if (candidateSlug) {
+    const { data: bySlug, error: slugErr } = await admin
+      .from("collections")
+      .select("id")
+      .eq("slug", candidateSlug)
+      .maybeSingle();
+
+    if (slugErr) {
+      return {
+        collectionId: null,
+        errorMessage: formatSupabaseMutationError(
+          slugErr,
+          "Failed to verify collection."
+        ),
+      };
+    }
+    if (bySlug?.id) {
+      return { collectionId: bySlug.id as string };
+    }
+
+    const seedMatch = SEED_COLLECTIONS.find(
+      (c) => c.id === trimmedId || c.slug === candidateSlug
+    );
+    if (seedMatch) {
+      const { data: upserted, error: upsertErr } = await admin
+        .from("collections")
+        .upsert(
+          {
+            slug: seedMatch.slug,
+            name: seedMatch.name,
+            subtitle: seedMatch.subtitle,
+            description: seedMatch.description,
+            hero_image: seedMatch.hero_image,
+            display_order: seedMatch.display_order,
+            is_featured: seedMatch.is_featured,
+          },
+          { onConflict: "slug" }
+        )
+        .select("id")
+        .single();
+
+      if (upsertErr || !upserted?.id) {
+        return {
+          collectionId: null,
+          errorMessage: formatSupabaseMutationError(
+            upsertErr,
+            "Failed to initialize collection."
+          ),
+        };
+      }
+      return { collectionId: upserted.id as string, seeded: true };
+    }
+  }
+
+  return { collectionId: null };
+}

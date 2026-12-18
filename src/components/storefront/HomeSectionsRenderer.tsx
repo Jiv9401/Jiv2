@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Award, RefreshCw, ShieldCheck, Truck } from "lucide-react";
-import { formatINR } from "@/lib/utils";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { HeroReveal } from "@/components/storefront/HeroReveal";
 import { AnimatedTickerStrip } from "@/components/storefront/AnimatedTickerStrip";
@@ -20,14 +19,8 @@ import type { Collection, Product, SiteSettings } from "@/types/database";
 
 function HomeAssuranceStrip({
   returnWindowDays,
-  exchangeWindowDays,
-  freeExchangeNote,
-  freeShippingThresholdInr,
 }: {
   returnWindowDays: number;
-  exchangeWindowDays: number;
-  freeExchangeNote: string;
-  freeShippingThresholdInr: number;
 }) {
   return (
     <section
@@ -69,78 +62,24 @@ function HomeAssuranceStrip({
 
         <SilkThreadDivider />
 
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-          <div className="grid flex-1 grid-cols-1 gap-6 sm:grid-cols-3">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30]">
-                <Award className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="font-serif text-lg font-bold text-[#461D28]">
-                  Silk Mark Certified
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[#695B53]">
-                  <strong className="font-semibold text-[#2D2020]">
-                    Loom-authenticated
-                  </strong>{" "}
-                  pure mulberry, katan &amp; korvai handwoven weaves.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30]">
-                <Truck className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="font-serif text-lg font-bold text-[#461D28]">
-                  Insured Global &amp; Pan-India Dispatch
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[#695B53]">
-                  Complimentary pan-India insured courier above{" "}
-                  <strong className="font-semibold text-[#461D28]">
-                    {formatINR(freeShippingThresholdInr)}
-                  </strong>
-                  .
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30]">
-                <RefreshCw className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="font-serif text-lg font-bold text-[#461D28]">
-                  {returnWindowDays}-Day Return &amp; {exchangeWindowDays}
-                  -Day Exchange
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[#695B53]">
-                  {freeExchangeNote}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-col items-start gap-2.5 border-t border-[#E7DED2] pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.2em] text-[#874E2B] uppercase">
-              <ShieldCheck
-                className="h-3.5 w-3.5 text-[#8C4A30]"
-                aria-hidden="true"
-              />
-              Atelier Buyer Protection
-            </span>
-            <Link
-              href="/exchange-and-returns"
-              className="group inline-flex items-center gap-2 border border-[#461D28] bg-[#461D28] px-5 py-3 text-[11px] font-bold tracking-[0.18em] text-[#F8EDDA] uppercase transition-colors hover:border-[#682D3D] hover:bg-[#682D3D] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#461D28] focus-visible:ring-offset-2"
-            >
-              <span>Exchange &amp; Return Policy</span>
-              <ArrowRight
-                className="h-3.5 w-3.5 text-[#F3D3AD] transition-transform duration-300 group-hover:translate-x-1"
-                aria-hidden="true"
-              />
-            </Link>
-          </div>
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.2em] text-[#874E2B] uppercase">
+            <ShieldCheck
+              className="h-3.5 w-3.5 text-[#8C4A30]"
+              aria-hidden="true"
+            />
+            Atelier Buyer Protection
+          </span>
+          <Link
+            href="/exchange-and-returns"
+            className="group inline-flex items-center gap-2 border border-[#461D28] bg-[#461D28] px-5 py-3 text-[11px] font-bold tracking-[0.18em] text-[#F8EDDA] uppercase transition-colors hover:border-[#682D3D] hover:bg-[#682D3D] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#461D28] focus-visible:ring-offset-2"
+          >
+            <span>Exchange &amp; Return Policy</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 text-[#F3D3AD] transition-transform duration-300 group-hover:translate-x-1"
+              aria-hidden="true"
+            />
+          </Link>
         </div>
       </div>
     </section>
@@ -189,20 +128,14 @@ export function HomeSectionsRenderer({
       }
     : initialSettings;
 
+  const returnWindowDays = config.loaded
+    ? config.exchange_policy.return_window_days
+    : initialSettings.exchange_policy.return_window_days;
+
   const showcaseConfig =
     config.loaded && config.home_showcase
       ? config.home_showcase
       : initialSettings.store_config?.home_showcase;
-
-  const returnWindowDays = config.loaded
-    ? config.exchange_policy.return_window_days
-    : initialSettings.exchange_policy.return_window_days;
-  const exchangeWindowDays = config.loaded
-    ? config.exchange_policy.exchange_window_days
-    : initialSettings.exchange_policy.exchange_window_days;
-  const freeExchangeNote = config.loaded
-    ? config.exchange_policy.free_exchange_note
-    : initialSettings.exchange_policy.free_exchange_note;
 
   const orderedEnabledSections = [...homeSections]
     .filter((section) => section.enabled)
@@ -264,11 +197,6 @@ export function HomeSectionsRenderer({
               <HomeAssuranceStrip
                 key={section.id}
                 returnWindowDays={returnWindowDays}
-                exchangeWindowDays={exchangeWindowDays}
-                freeExchangeNote={freeExchangeNote}
-                freeShippingThresholdInr={
-                  effectiveSettings.free_shipping_threshold_inr
-                }
               />
             );
           default:

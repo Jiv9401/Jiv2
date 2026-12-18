@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse, connection } from "next/server";
+import { SEED_COLLECTIONS } from "@/data/seed";
 import {
   getCollections,
   getDemoStoreMutable,
@@ -17,7 +18,7 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import type { Product, ProductVariant } from "@/types/database";
+import type { Collection, Product, ProductVariant } from "@/types/database";
 
 const MAX_BULK_IMPORT_ROWS = 500;
 
@@ -363,7 +364,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const collections = await getCollections();
+    let collections = await getCollections();
+    if (collections.length === 0 && isSupabaseConfigured()) {
+      const admin = createSupabaseAdminClient();
+      if (admin) {
+        const { data: seededCols } = await admin
+          .from("collections")
+          .upsert(
+            SEED_COLLECTIONS.map((c) => ({
+              slug: c.slug,
+              name: c.name,
+              subtitle: c.subtitle,
+              description: c.description,
+              hero_image: c.hero_image,
+              display_order: c.display_order,
+              is_featured: c.is_featured,
+            })),
+            { onConflict: "slug" }
+          )
+          .select("*");
+        if (seededCols && seededCols.length > 0) {
+          collections = seededCols as Collection[];
+          revalidateTag("collections", { expire: 0 });
+        }
+      }
+    }
     const fallbackCollection = collections[0];
     if (!fallbackCollection) {
       return NextResponse.json(

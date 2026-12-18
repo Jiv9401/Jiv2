@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
-import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
+import {
+  getDemoStoreMutable,
+  recordAdminActivity,
+  resolveOrSeedSupabaseCollectionId,
+} from "@/lib/data/store";
 import {
   AdminProductCreateSchema,
   formatZodError,
@@ -149,7 +153,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const collectionId = body.collection_id;
+    const rawCollectionId = body.collection_id;
     const rawSlug =
       body.slug && body.slug.trim() ? slugify(body.slug) : slugify(title);
     const baseSlug = rawSlug || `saree-${Date.now().toString(36)}`;
@@ -167,25 +171,32 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const { data: collectionRow, error: colErr } = await admin
-        .from("collections")
-        .select("id")
-        .eq("id", collectionId)
-        .maybeSingle();
+      const resolvedCol = await resolveOrSeedSupabaseCollectionId(
+        admin,
+        rawCollectionId,
+        body.collection_slug
+      );
 
-      if (colErr) {
-        console.error("[admin/products] Collection lookup error:", colErr);
+      if (resolvedCol.errorMessage) {
+        console.error(
+          "[admin/products] Collection lookup error:",
+          resolvedCol.errorMessage
+        );
         return NextResponse.json(
-          { error: "Failed to verify collection." },
+          { error: resolvedCol.errorMessage },
           { status: 500 }
         );
       }
-      if (!collectionRow) {
+      if (!resolvedCol.collectionId) {
         return NextResponse.json(
           { error: "Invalid collection_id: collection not found." },
           { status: 400 }
         );
       }
+      if (resolvedCol.seeded) {
+        revalidateTag("collections", { expire: 0 });
+      }
+      const collectionId = resolvedCol.collectionId;
 
       const { data: existingSlug, error: slugErr } = await admin
         .from("products")
@@ -327,7 +338,7 @@ export async function POST(request: NextRequest) {
 
     // Demo Store mode
     const demoStore = getDemoStoreMutable();
-    const matchedCol = demoStore.collections.find((c) => c.id === collectionId);
+    const matchedCol = demoStore.collections.find((c) => c.id === rawCollectionId);
     if (!matchedCol) {
       return NextResponse.json(
         { error: "Invalid collection_id: collection not found." },
@@ -363,7 +374,7 @@ export async function POST(request: NextRequest) {
       title,
       subtitle: body.subtitle ?? "",
       description: body.description ?? "",
-      collection_id: collectionId,
+      collection_id: rawCollectionId,
       collection_slug: matchedCol.slug,
       collection_name: matchedCol.name,
       fabric:
