@@ -67,21 +67,39 @@ function collectSocialUrls(settings: SiteSettings): string[] {
 export function buildOrganizationJsonLd(settings: SiteSettings) {
   const origin = getSiteOrigin();
   const store = settings.store_config;
+  const profile = store?.store_profile;
   const sameAs = collectSocialUrls(settings);
 
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "JIV FASHION",
+    name: profile?.brand_name?.trim() || "JIV FASHION",
+    legalName: profile?.legal_name?.trim() || undefined,
     url: origin,
     description:
       store?.seo?.meta_description ||
+      profile?.brand_description?.trim() ||
       "Modern Indian heritage handloom sarees crafted in Varanasi, Kanchipuram, and Paithan.",
-    email: settings.exchange_policy?.support_email || "concierge@jivfashion.in",
+    email:
+      profile?.support_email?.trim() ||
+      settings.exchange_policy?.support_email ||
+      "concierge@jivfashion.in",
     telephone:
+      profile?.support_phone?.trim() ||
       store?.whatsapp?.business_phone ||
       settings.exchange_policy?.support_whatsapp ||
       undefined,
+    ...(profile?.address_line?.trim()
+      ? {
+          address: {
+            "@type": "PostalAddress",
+            streetAddress: profile.address_line.trim(),
+            addressLocality: profile.city_state?.trim() || undefined,
+            postalCode: profile.pincode?.trim() || undefined,
+            addressCountry: "IN",
+          },
+        }
+      : {}),
     logo: buildAbsoluteUrl("/favicon.ico"),
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };

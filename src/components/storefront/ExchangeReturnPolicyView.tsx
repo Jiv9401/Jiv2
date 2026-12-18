@@ -50,12 +50,26 @@ export function ExchangeReturnPolicyView({
     ? config.free_shipping_threshold_inr
     : initialFreeShippingThresholdInr;
 
+  const whatsappNumber =
+    (config.loaded ? config.store_profile?.support_phone?.trim() : "") ||
+    policy.support_whatsapp ||
+    (config.loaded ? config.whatsapp?.business_phone?.trim() : "") ||
+    "+91 98200 11223";
+  const resolvedSupportEmail =
+    (config.loaded ? config.store_profile?.support_email?.trim() : "") ||
+    policy.support_email ||
+    "concierge@jivfashion.in";
+  const resolvedAddress =
+    config.loaded && config.store_profile?.address_line?.trim()
+      ? config.store_profile.address_line.trim()
+      : "";
+
   const whatsappHref = safeClientHref(
-    buildWhatsAppHref(policy.support_whatsapp),
+    buildWhatsAppHref(whatsappNumber),
     "https://wa.me/"
   );
   const baseEmailHref = safeEmailHref(
-    policy.support_email,
+    resolvedSupportEmail,
     "mailto:concierge@jivfashion.in"
   );
   const supportEmailHref = safeClientHref(
@@ -406,11 +420,16 @@ export function ExchangeReturnPolicyView({
               >
                 Need Assistance With an Order or Zari Inspection?
               </h2>
-              <p className="max-w-2xl text-sm leading-relaxed text-[#F8EDDA]/85">
+                <p className="max-w-2xl text-sm leading-relaxed text-[#F8EDDA]/85">
                 Share your order number and unboxing photographs with our
                 dedicated client concierge. Most return and exchange requests are
                 reviewed within 4 business hours.
               </p>
+              {resolvedAddress ? (
+                <p className="text-xs text-[#F3D3AD]/85">
+                  Atelier Return Desk: {resolvedAddress}
+                </p>
+              ) : null}
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row lg:col-span-5 lg:flex-col">
@@ -425,7 +444,7 @@ export function ExchangeReturnPolicyView({
                       Email Concierge
                     </p>
                     <p className="truncate text-sm font-medium text-[#FCF9F3]">
-                      {policy.support_email}
+                      {resolvedSupportEmail}
                     </p>
                   </div>
                 </div>
@@ -445,7 +464,7 @@ export function ExchangeReturnPolicyView({
                       WhatsApp Atelier Desk
                     </p>
                     <p className="truncate text-sm font-semibold text-[#31121B]">
-                      {policy.support_whatsapp}
+                      {whatsappNumber}
                     </p>
                   </div>
                 </div>

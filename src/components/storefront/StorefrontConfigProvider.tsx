@@ -47,6 +47,8 @@ export interface LiveStorefrontConfig {
   reels: SareeReelConfig[];
   header_menu: MenuLinkItem[];
   footer_social: StoreConfig["footer_social"];
+  store_profile: StoreConfig["store_profile"];
+  home_showcase: StoreConfig["home_showcase"];
   languages: StoreConfig["languages"];
   exchange_policy: ExchangeReturnPolicy;
   free_shipping_threshold_inr: number;
@@ -79,6 +81,8 @@ const DEFAULT_LIVE_CONFIG: LiveStorefrontConfig = {
   reels: DEFAULT_STORE_CONFIG.reels,
   header_menu: DEFAULT_STORE_CONFIG.header_menu,
   footer_social: DEFAULT_STORE_CONFIG.footer_social,
+  store_profile: DEFAULT_STORE_CONFIG.store_profile,
+  home_showcase: DEFAULT_STORE_CONFIG.home_showcase,
   languages: DEFAULT_STORE_CONFIG.languages,
   exchange_policy: {
     return_window_days: 7,
@@ -210,6 +214,8 @@ export function StorefrontConfigProvider({
         reels: body.reels ?? prev.reels,
         header_menu: body.header_menu ?? prev.header_menu,
         footer_social: body.footer_social ?? prev.footer_social,
+        store_profile: body.store_profile ?? prev.store_profile,
+        home_showcase: body.home_showcase ?? prev.home_showcase,
         languages: body.languages ?? prev.languages,
         exchange_policy: body.exchange_policy ?? prev.exchange_policy,
       }));

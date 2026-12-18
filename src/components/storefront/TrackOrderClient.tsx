@@ -18,6 +18,7 @@ import {
   Truck,
 } from "lucide-react";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { cn, formatINR } from "@/lib/utils";
 
 interface TrackingEvent {
@@ -174,6 +175,12 @@ export function TrackOrderClient() {
   const urlOrder = searchParams.get("order")?.trim().slice(0, 40) ?? "";
   const urlVerify = searchParams.get("verify")?.trim().slice(0, 120) ?? "";
   const urlAwb = searchParams.get("awb")?.trim().slice(0, 60) ?? "";
+
+  const { config } = useStorefrontConfig();
+  const supportEmail =
+    (config.loaded ? config.store_profile?.support_email?.trim() : "") ||
+    (config.loaded ? config.exchange_policy?.support_email?.trim() : "") ||
+    "concierge@jivfashion.in";
 
   const [queryInput, setQueryInput] = useState(urlOrder);
   const [verifyInput, setVerifyInput] = useState(urlVerify);
@@ -507,7 +514,7 @@ export function TrackOrderClient() {
                       Status: {shipmentStatus === "rto" ? "Return to Origin" : result.orderStatus}
                     </p>
                     <p className="mt-0.5 text-xs text-[#2D2020]">
-                      Contact our concierge at concierge@jivfashion.in for
+                      Contact our concierge at {supportEmail} for
                       dedicated assistance with this order.
                     </p>
                   </div>

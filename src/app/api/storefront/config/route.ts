@@ -80,6 +80,8 @@ export async function GET() {
         reels: sanitizedReels,
         header_menu: sanitizedHeaderMenu,
         footer_social: sanitizedFooterSocial,
+        store_profile: store_config.store_profile,
+        home_showcase: store_config.home_showcase,
         languages: store_config.languages,
         exchange_policy: settings.exchange_policy,
         free_shipping_threshold_inr: settings.free_shipping_threshold_inr,

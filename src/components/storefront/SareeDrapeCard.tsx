@@ -332,6 +332,8 @@ export function SareeDrapeCard({
 
           <Link
             href={pdpHref}
+            target="_blank"
+            rel="noopener noreferrer"
             aria-label={`View ${product.title} saree details`}
             className={cn(
               "inline-flex h-10 flex-1 items-center justify-center gap-1 border border-[#461D28] bg-[#461D28] font-bold tracking-[0.14em] uppercase text-[#F8EDDA] transition-colors",

@@ -10,23 +10,31 @@ import {
   SilkThreadDivider,
 } from "@/components/storefront/MotionAccents";
 
-const MAX_HOME_SAREES = 25;
+const DEFAULT_MAX_HOME_SAREES = 25;
 
 export interface HomeSareesShowcaseProps {
   products: Product[];
+  eyebrow?: string;
+  title?: string;
+  maxItems?: number;
 }
 
-export function HomeSareesShowcase({ products }: HomeSareesShowcaseProps) {
+export function HomeSareesShowcase({
+  products,
+  eyebrow = "Loom Archive Selection",
+  title = "Signature Handloom Sarees",
+  maxItems = DEFAULT_MAX_HOME_SAREES,
+}: HomeSareesShowcaseProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
 
+  const resolvedLimit = Math.min(
+    50,
+    Math.max(1, Math.round(maxItems || DEFAULT_MAX_HOME_SAREES))
+  );
   const activeProducts = products.filter((p) => p.is_active);
-  const visibleProducts = activeProducts.slice(0, MAX_HOME_SAREES);
+  const visibleProducts = activeProducts.slice(0, resolvedLimit);
   const totalCount = activeProducts.length;
-  const hasMore = totalCount > MAX_HOME_SAREES;
-
-  if (visibleProducts.length === 0) {
-    return null;
-  }
+  const hasMore = totalCount > resolvedLimit;
 
   return (
     <section
@@ -45,20 +53,45 @@ export function HomeSareesShowcase({ products }: HomeSareesShowcaseProps) {
 
       <div className="relative mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
         <div className="mb-7 flex flex-col items-center gap-3 text-center sm:mb-9">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.24em] text-[#874E2B] uppercase sm:text-[11px]">
-            <Sparkles className="h-3.5 w-3.5 text-[#8C4A30]" aria-hidden="true" />
-            Loom Archive Selection
-          </span>
+          {eyebrow ? (
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-[0.24em] text-[#874E2B] uppercase sm:text-[11px]">
+              <Sparkles className="h-3.5 w-3.5 text-[#8C4A30]" aria-hidden="true" />
+              {eyebrow}
+            </span>
+          ) : null}
           <h2
             id="home-sarees-heading"
             className="font-serif text-2xl font-bold tracking-tight text-[#461D28] sm:text-3xl md:text-4xl"
           >
-            Signature Handloom Sarees
+            {title || "Signature Handloom Sarees"}
           </h2>
           <SilkThreadDivider />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-5">
+        {visibleProducts.length === 0 ? (
+          <div className="mx-auto max-w-2xl border border-[#E7DED2] bg-white px-6 py-10 text-center">
+            <p className="font-serif text-xl font-medium text-[#461D28]">
+              New Handloom Editions Being Catalogued
+            </p>
+            <p className="mt-2 text-sm text-[#695B53]">
+              No active sarees are published in the live showcase yet. Add sarees or import your heritage catalog from the Admin Products panel to display up to {resolvedLimit} signature drapes here.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/collections"
+                className="jiv-shimmer-btn group inline-flex min-h-11 items-center justify-center gap-2.5 bg-[#461D28] px-7 py-3 text-xs font-bold tracking-[0.18em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B]"
+              >
+                <span>Browse Collections</span>
+                <ArrowRight
+                  className="h-4 w-4 text-[#F3D3AD] transition-transform duration-300 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 lg:gap-5">
           {visibleProducts.map((product, index) => (
             <motion.div
               key={product.id}
@@ -118,6 +151,8 @@ export function HomeSareesShowcase({ products }: HomeSareesShowcaseProps) {
             />
           </Link>
         </div>
+          </>
+        )}
       </div>
     </section>
   );

@@ -278,6 +278,28 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     youtube: "https://youtube.com/@jivfashion",
     whatsapp: "https://wa.me/919820011223",
   },
+  store_profile: {
+    brand_name: "JIV FASHION",
+    brand_tagline: "Modern Indian Heritage Luxury",
+    brand_description:
+      "Preserving generational Indian handloom artistry through contemporary silhouettes, tested silver-gold zari, and museum-grade heirloom drapes.",
+    legal_name: "JIV FASHION Atelier Pvt. Ltd.",
+    gstin: "",
+    hsn_code: "HSN 5007",
+    address_line: "Kala Ghoda Flagship, Fort, Mumbai & Chowk Guild, Varanasi",
+    city_state: "Mumbai, Maharashtra",
+    pincode: "400001",
+    support_email: "concierge@jivfashion.in",
+    support_phone: "+91 98200 11223",
+    business_hours: "10:30 AM – 7:30 PM IST",
+    copyright_text:
+      "© 2026 JIV FASHION Atelier Pvt. Ltd. All rights reserved. HSN 5007 Silk Mark Verified.",
+  },
+  home_showcase: {
+    eyebrow: "Loom Archive Selection",
+    title: "Signature Handloom Sarees",
+    max_items: 25,
+  },
   seo: {
     meta_title: "JIV FASHION — Heirloom Banarasi, Kanjeevaram & Bridal Couture Sarees",
     meta_description:
@@ -588,6 +610,77 @@ export function mergeStoreConfigDefaults(
         config.couriers?.bluedart,
         base.couriers.bluedart
       ),
+    },
+    store_profile: {
+      brand_name:
+        typeof config.store_profile?.brand_name === "string" &&
+        config.store_profile.brand_name.trim().length > 0
+          ? config.store_profile.brand_name
+          : base.store_profile.brand_name,
+      brand_tagline:
+        typeof config.store_profile?.brand_tagline === "string"
+          ? config.store_profile.brand_tagline
+          : base.store_profile.brand_tagline,
+      brand_description:
+        typeof config.store_profile?.brand_description === "string"
+          ? config.store_profile.brand_description
+          : base.store_profile.brand_description,
+      legal_name:
+        typeof config.store_profile?.legal_name === "string"
+          ? config.store_profile.legal_name
+          : base.store_profile.legal_name,
+      gstin:
+        typeof config.store_profile?.gstin === "string"
+          ? config.store_profile.gstin
+          : base.store_profile.gstin,
+      hsn_code:
+        typeof config.store_profile?.hsn_code === "string"
+          ? config.store_profile.hsn_code
+          : base.store_profile.hsn_code,
+      address_line:
+        typeof config.store_profile?.address_line === "string"
+          ? config.store_profile.address_line
+          : base.store_profile.address_line,
+      city_state:
+        typeof config.store_profile?.city_state === "string"
+          ? config.store_profile.city_state
+          : base.store_profile.city_state,
+      pincode:
+        typeof config.store_profile?.pincode === "string"
+          ? config.store_profile.pincode
+          : base.store_profile.pincode,
+      support_email:
+        typeof config.store_profile?.support_email === "string"
+          ? config.store_profile.support_email
+          : base.store_profile.support_email,
+      support_phone:
+        typeof config.store_profile?.support_phone === "string"
+          ? config.store_profile.support_phone
+          : base.store_profile.support_phone,
+      business_hours:
+        typeof config.store_profile?.business_hours === "string"
+          ? config.store_profile.business_hours
+          : base.store_profile.business_hours,
+      copyright_text:
+        typeof config.store_profile?.copyright_text === "string"
+          ? config.store_profile.copyright_text
+          : base.store_profile.copyright_text,
+    },
+    home_showcase: {
+      eyebrow:
+        typeof config.home_showcase?.eyebrow === "string"
+          ? config.home_showcase.eyebrow
+          : base.home_showcase.eyebrow,
+      title:
+        typeof config.home_showcase?.title === "string" &&
+        config.home_showcase.title.trim().length > 0
+          ? config.home_showcase.title
+          : base.home_showcase.title,
+      max_items:
+        typeof config.home_showcase?.max_items === "number" &&
+        Number.isFinite(config.home_showcase.max_items)
+          ? Math.min(50, Math.max(1, Math.round(config.home_showcase.max_items)))
+          : base.home_showcase.max_items,
     },
   };
 }

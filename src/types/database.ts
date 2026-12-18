@@ -321,6 +321,28 @@ export interface StoreCourierAccountConfig {
   tracking_url_template?: string;
 }
 
+export interface StoreProfileConfig {
+  brand_name: string;
+  brand_tagline: string;
+  brand_description: string;
+  legal_name: string;
+  gstin: string;
+  hsn_code: string;
+  address_line: string;
+  city_state: string;
+  pincode: string;
+  support_email: string;
+  support_phone: string;
+  business_hours: string;
+  copyright_text: string;
+}
+
+export interface HomeShowcaseConfig {
+  eyebrow: string;
+  title: string;
+  max_items: number;
+}
+
 export type PrimaryCourierKey =
   | "shipmozo"
   | "shiprocket"
@@ -338,6 +360,8 @@ export interface StoreConfig {
     youtube: string;
     whatsapp: string;
   };
+  store_profile: StoreProfileConfig;
+  home_showcase: HomeShowcaseConfig;
   seo: {
     meta_title: string;
     meta_description: string;

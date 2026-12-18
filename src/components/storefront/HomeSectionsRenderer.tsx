@@ -189,6 +189,11 @@ export function HomeSectionsRenderer({
       }
     : initialSettings;
 
+  const showcaseConfig =
+    config.loaded && config.home_showcase
+      ? config.home_showcase
+      : initialSettings.store_config?.home_showcase;
+
   const returnWindowDays = config.loaded
     ? config.exchange_policy.return_window_days
     : initialSettings.exchange_policy.return_window_days;
@@ -223,7 +228,15 @@ export function HomeSectionsRenderer({
               <PopularCategoryPosters key={section.id} posters={posters} />
             );
           case "featured_sarees":
-            return <HomeSareesShowcase key={section.id} products={products} />;
+            return (
+              <HomeSareesShowcase
+                key={section.id}
+                products={products}
+                eyebrow={showcaseConfig?.eyebrow}
+                title={showcaseConfig?.title}
+                maxItems={showcaseConfig?.max_items}
+              />
+            );
           case "lookbook":
             return (
               <HorizontalLookbook key={section.id} collections={collections} />

@@ -2,9 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  Building2,
   Check,
   Globe,
+  Mail,
+  MapPin,
   Palette,
+  Phone,
   Search,
   Share2,
   Sparkles,
@@ -67,6 +71,14 @@ export function AdminBrandingThemeSection({
     ...storeConfig.seo,
   }));
 
+  // Store Identity, Address & Contact Details
+  const [storeProfile, setStoreProfile] = useState<
+    StoreConfig["store_profile"]
+  >(() => ({
+    ...storeConfig.store_profile,
+  }));
+  const [syncPolicyAndWhatsapp, setSyncPolicyAndWhatsapp] = useState(true);
+
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +140,78 @@ export function AdminBrandingThemeSection({
         default_lang: nextDefault,
       };
     });
+  }
+
+  async function handleSaveStoreProfile(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const cleanedEmail = storeProfile.support_email.trim();
+      const cleanedPhone = storeProfile.support_phone.trim();
+      const patchBody: Record<string, unknown> = {
+        store_config: {
+          store_profile: {
+            brand_name: storeProfile.brand_name.trim() || "JIV FASHION",
+            brand_tagline: storeProfile.brand_tagline.trim(),
+            brand_description: storeProfile.brand_description.trim(),
+            legal_name: storeProfile.legal_name.trim(),
+            gstin: storeProfile.gstin.trim().toUpperCase(),
+            hsn_code: storeProfile.hsn_code.trim() || "HSN 5007",
+            address_line: storeProfile.address_line.trim(),
+            city_state: storeProfile.city_state.trim(),
+            pincode: storeProfile.pincode.trim(),
+            support_email: cleanedEmail,
+            support_phone: cleanedPhone,
+            business_hours: storeProfile.business_hours.trim(),
+            copyright_text: storeProfile.copyright_text.trim(),
+          },
+          ...(syncPolicyAndWhatsapp && cleanedPhone
+            ? {
+                whatsapp: {
+                  business_phone: cleanedPhone,
+                },
+              }
+            : {}),
+        },
+        ...(syncPolicyAndWhatsapp && (cleanedEmail || cleanedPhone)
+          ? {
+              exchange_policy: {
+                ...(cleanedEmail ? { support_email: cleanedEmail } : {}),
+                ...(cleanedPhone ? { support_whatsapp: cleanedPhone } : {}),
+              },
+            }
+          : {}),
+      };
+
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patchBody),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          body?.error ?? "Failed to update store address & contact details."
+        );
+      }
+      setFeedback(
+        "Store address, email, phone, and business identity published live."
+      );
+      notifyStorefrontUpdated("store-profile");
+      await Promise.all([onRefresh(), refreshConfig()]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to save store address and contact details."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSaveBrandingAndSeo(e: FormEvent<HTMLFormElement>) {
@@ -307,6 +391,344 @@ export function AdminBrandingThemeSection({
             );
           })}
         </div>
+      </Card>
+
+      {/* Store Address, Email, Phone & Business Identity */}
+      <Card className="border-[#E7DED2] bg-white p-5 sm:p-6">
+        <form onSubmit={handleSaveStoreProfile} className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DED2] pb-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 items-center justify-center bg-[#461D28] text-[#F8EDDA]">
+                <Building2 className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-[10px] font-semibold tracking-[0.2em] text-[#874E2B] uppercase">
+                  Footer, Invoices, Policy &amp; Schema Details
+                </p>
+                <h3 className="font-serif text-xl font-medium text-[#2D2020]">
+                  Store Address, Email &amp; Business Details
+                </h3>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex min-h-10 cursor-pointer items-center justify-center bg-[#461D28] px-5 py-2 text-xs font-bold tracking-[0.14em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B] disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save Store Details"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label
+                htmlFor="sp-brand-name"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Store / Brand Name
+              </label>
+              <input
+                id="sp-brand-name"
+                type="text"
+                required
+                maxLength={80}
+                value={storeProfile.brand_name}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    brand_name: e.target.value,
+                  }))
+                }
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-brand-tagline"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Brand Tagline
+              </label>
+              <input
+                id="sp-brand-tagline"
+                type="text"
+                maxLength={140}
+                value={storeProfile.brand_tagline}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    brand_tagline: e.target.value,
+                  }))
+                }
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-legal-name"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Legal / Company Name (Invoices)
+              </label>
+              <input
+                id="sp-legal-name"
+                type="text"
+                maxLength={160}
+                value={storeProfile.legal_name}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    legal_name: e.target.value,
+                  }))
+                }
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-support-email"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                <Mail className="h-3.5 w-3.5 text-[#874E2B]" aria-hidden="true" />
+                Contact / Support Email
+              </label>
+              <input
+                id="sp-support-email"
+                type="email"
+                maxLength={254}
+                value={storeProfile.support_email}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    support_email: e.target.value,
+                  }))
+                }
+                placeholder="concierge@jivfashion.in"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-support-phone"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#874E2B]" aria-hidden="true" />
+                Contact Phone / WhatsApp
+              </label>
+              <input
+                id="sp-support-phone"
+                type="text"
+                maxLength={40}
+                value={storeProfile.support_phone}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    support_phone: e.target.value,
+                  }))
+                }
+                placeholder="+91 98200 11223"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 font-mono text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-business-hours"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Atelier Support Hours
+              </label>
+              <input
+                id="sp-business-hours"
+                type="text"
+                maxLength={100}
+                value={storeProfile.business_hours}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    business_hours: e.target.value,
+                  }))
+                }
+                placeholder="10:30 AM – 7:30 PM IST (Mon–Sat)"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="sp-address-line"
+                className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                <MapPin className="h-3.5 w-3.5 text-[#874E2B]" aria-hidden="true" />
+                Atelier / Showroom Address
+              </label>
+              <input
+                id="sp-address-line"
+                type="text"
+                maxLength={320}
+                value={storeProfile.address_line}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    address_line: e.target.value,
+                  }))
+                }
+                placeholder="Street, Shop/Suite No., Landmark, Area"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="sp-city-state"
+                  className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  City &amp; State
+                </label>
+                <input
+                  id="sp-city-state"
+                  type="text"
+                  maxLength={140}
+                  value={storeProfile.city_state}
+                  onChange={(e) =>
+                    setStoreProfile((prev) => ({
+                      ...prev,
+                      city_state: e.target.value,
+                    }))
+                  }
+                  placeholder="Surat, Gujarat"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sp-pincode"
+                  className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  PIN Code
+                </label>
+                <input
+                  id="sp-pincode"
+                  type="text"
+                  maxLength={16}
+                  value={storeProfile.pincode}
+                  onChange={(e) =>
+                    setStoreProfile((prev) => ({
+                      ...prev,
+                      pincode: e.target.value,
+                    }))
+                  }
+                  placeholder="395002"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 font-mono text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-gstin"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                GSTIN (Optional — Shown on Invoices)
+              </label>
+              <input
+                id="sp-gstin"
+                type="text"
+                maxLength={24}
+                value={storeProfile.gstin}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    gstin: e.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="24AAACJ1234F1Z5"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 font-mono text-sm text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-hsn"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Default HSN Label
+              </label>
+              <input
+                id="sp-hsn"
+                type="text"
+                maxLength={24}
+                value={storeProfile.hsn_code}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    hsn_code: e.target.value,
+                  }))
+                }
+                placeholder="HSN 5007"
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 font-mono text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="sp-copyright"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Footer Legal / Copyright Line
+              </label>
+              <input
+                id="sp-copyright"
+                type="text"
+                maxLength={240}
+                value={storeProfile.copyright_text}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    copyright_text: e.target.value,
+                  }))
+                }
+                className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label
+                htmlFor="sp-description"
+                className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+              >
+                Footer Brand Story / About Summary
+              </label>
+              <textarea
+                id="sp-description"
+                rows={2}
+                maxLength={500}
+                value={storeProfile.brand_description}
+                onChange={(e) =>
+                  setStoreProfile((prev) => ({
+                    ...prev,
+                    brand_description: e.target.value,
+                  }))
+                }
+                className="w-full border border-[#E7DED2] bg-[#FCF9F3] p-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <AdminToggle
+            checked={syncPolicyAndWhatsapp}
+            onChange={setSyncPolicyAndWhatsapp}
+            label="Sync Email & Phone to Exchange Policy & WhatsApp Desk"
+            description="When enabled, saving Contact Email & Phone here also updates Exchange & Returns support info and WhatsApp concierge number automatically."
+          />
+        </form>
       </Card>
 
       {/* Top Bar, Footer Social, Store Languages & Google SEO */}

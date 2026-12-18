@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/components/storefront/StoreProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import type { Order, OrderStatus, ShippingAddress } from "@/types/database";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import { cn, formatINR } from "@/lib/utils";
@@ -220,6 +221,8 @@ function createProfileFormState(
 
 export function CustomerAccountClient() {
   const { wishlistCount } = useStore();
+  const { config } = useStorefrontConfig();
+  const storeProfile = config.store_profile;
 
   // Session & Orders
   const [isLoadingSession, setIsLoadingSession] = useState(true);
@@ -1517,11 +1520,24 @@ export function CustomerAccountClient() {
                     Supplier
                   </p>
                   <p className="mt-1 font-semibold text-[#461D28]">
-                    JIV FASHION Atelier Pvt. Ltd.
+                    {storeProfile?.legal_name?.trim() ||
+                      storeProfile?.brand_name?.trim() ||
+                      "JIV FASHION Atelier Pvt. Ltd."}
                   </p>
                   <p className="mt-0.5 text-[#695B53]">
-                    Kala Ghoda Flagship, Fort, Mumbai — Maharashtra
+                    {storeProfile?.address_line?.trim() ||
+                      "Kala Ghoda Flagship, Fort, Mumbai — Maharashtra"}
                   </p>
+                  {storeProfile?.gstin?.trim() ? (
+                    <p className="mt-0.5 font-mono text-[11px] text-[#695B53]">
+                      GSTIN: {storeProfile.gstin.trim()}
+                    </p>
+                  ) : null}
+                  {storeProfile?.support_email?.trim() ? (
+                    <p className="mt-0.5 text-[#695B53]">
+                      {storeProfile.support_email.trim()}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="min-w-0">
                   <p className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">

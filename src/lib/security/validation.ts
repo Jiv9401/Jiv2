@@ -921,6 +921,32 @@ const StoreConfigPatchSchema = z
       })
       .strict()
       .optional(),
+    store_profile: z
+      .object({
+        brand_name: safeText(1, 80).optional(),
+        brand_tagline: safeText(0, 140).optional(),
+        brand_description: safeText(0, 500).optional(),
+        legal_name: safeText(0, 160).optional(),
+        gstin: safeText(0, 24).optional(),
+        hsn_code: safeText(0, 24).optional(),
+        address_line: safeText(0, 320).optional(),
+        city_state: safeText(0, 140).optional(),
+        pincode: safeText(0, 16).optional(),
+        support_email: z.union([z.literal(""), emailSchema]).optional(),
+        support_phone: safeText(0, 40).optional(),
+        business_hours: safeText(0, 100).optional(),
+        copyright_text: safeText(0, 240).optional(),
+      })
+      .strict()
+      .optional(),
+    home_showcase: z
+      .object({
+        eyebrow: safeText(0, 80).optional(),
+        title: safeText(1, 140).optional(),
+        max_items: z.number().int().min(1).max(50).optional(),
+      })
+      .strict()
+      .optional(),
     seo: z
       .object({
         meta_title: safeText(0, 160).optional(),

@@ -63,20 +63,30 @@ export function AdminHomeBuilderSection({
   data,
   onRefresh,
 }: AdminHomeBuilderSectionProps) {
-  const { settings, collections } = data;
+  const { settings, collections, products } = data;
+  const activeProductsCount = products.filter((p) => p.is_active).length;
   const { refreshConfig } = useStorefrontConfig();
   const [subTab, setSubTab] = useState<HomeBuilderSubTab>("sections");
 
   const [saving, setSaving] = useState(false);
+  const [seedingShowcase, setSeedingShowcase] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 1. Sections & Popular Category Posters state
+  // 1. Sections, Showcase Settings & Popular Category Posters state
   const [homeSections, setHomeSections] = useState<HomeSectionConfig[]>(() =>
     [...settings.store_config.home_sections]
       .sort((a, b) => a.order - b.order)
       .map((s, idx) => ({ ...s, order: idx + 1 }))
   );
+  const [showcaseConfig, setShowcaseConfig] = useState(() => ({
+    eyebrow:
+      settings.store_config.home_showcase?.eyebrow ?? "Loom Archive Selection",
+    title:
+      settings.store_config.home_showcase?.title ??
+      "Signature Handloom Sarees",
+    max_items: settings.store_config.home_showcase?.max_items ?? 25,
+  }));
 
   const [categoryPosters, setCategoryPosters] = useState<
     PopularCategoryPosterConfig[]
@@ -232,10 +242,48 @@ export function AdminHomeBuilderSection({
             enabled: Boolean(s.enabled),
             order: idx + 1,
           })),
+          home_showcase: {
+            eyebrow: showcaseConfig.eyebrow.trim(),
+            title: showcaseConfig.title.trim() || "Signature Handloom Sarees",
+            max_items: Math.min(
+              50,
+              Math.max(1, Math.round(Number(showcaseConfig.max_items) || 25))
+            ),
+          },
         },
       },
-      "Home page section order and visibility updated live."
+      "Home page section order, visibility, and 25-saree showcase updated live."
     );
+  }
+
+  async function handleQuickSeedShowcase() {
+    setSeedingShowcase(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/catalog/seed", { method: "POST" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to populate heritage sarees.");
+      }
+      const body = (await res.json()) as {
+        collectionsCount: number;
+        productsCount: number;
+      };
+      setFeedback(
+        `Populated ${body.collectionsCount} collections & ${body.productsCount} sarees — your Home Showcase is now live!`
+      );
+      notifyStorefrontUpdated("catalog-seed");
+      await Promise.all([onRefresh(), refreshConfig()]);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to populate sarees."
+      );
+    } finally {
+      setSeedingShowcase(false);
+    }
   }
 
   async function handleSaveBanners(e: FormEvent<HTMLFormElement>) {
@@ -489,15 +537,31 @@ export function AdminHomeBuilderSection({
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#F3EADD] font-mono text-xs font-bold text-[#461D28]">
                     {idx + 1}
                   </span>
-                  <div>
-                    <p className="text-sm font-semibold text-[#2D2020]">
-                      {section.label}
-                    </p>
-                    <p className="font-mono text-[11px] text-[#695B53]">
-                      section:{section.id}
-                    </p>
+                    <div>
+                      <p className="text-sm font-semibold text-[#2D2020]">
+                        {section.label}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-mono text-[11px] text-[#695B53]">
+                          section:{section.id}
+                        </p>
+                        {section.id === "featured_sarees" ? (
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em]",
+                              activeProductsCount > 0
+                                ? "bg-[#F3EADD] text-[#461D28]"
+                                : "border border-[#8C4A30]/40 bg-[#F9EEE1] text-[#8C4A30]"
+                            )}
+                          >
+                            {activeProductsCount > 0
+                              ? `${activeProductsCount} active sarees available (max ${showcaseConfig.max_items} shown)`
+                              : "0 active sarees in Supabase"}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
-                </div>
 
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                   <div className="w-full sm:w-44">
@@ -537,6 +601,104 @@ export function AdminHomeBuilderSection({
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* 25-Saree Showcase Configuration */}
+          <div className="mt-6 border border-[#E7DED2] bg-[#FCF9F3] p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E7DED2] pb-3">
+              <div>
+                <h4 className="font-serif text-lg font-medium text-[#2D2020]">
+                  Home Sarees Showcase Settings (Up to 25)
+                </h4>
+                <p className="mt-0.5 text-xs text-[#695B53]">
+                  Customize the Home showcase title and how many active sarees appear before linking to Collections.
+                </p>
+              </div>
+              {activeProductsCount === 0 ? (
+                <button
+                  type="button"
+                  disabled={seedingShowcase}
+                  onClick={() => void handleQuickSeedShowcase()}
+                  className="inline-flex min-h-9 cursor-pointer items-center justify-center border border-[#461D28] bg-[#461D28] px-3.5 py-1.5 text-[11px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B] disabled:opacity-50"
+                >
+                  {seedingShowcase
+                    ? "Populating..."
+                    : "Populate Sample Sarees Now"}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="hb-showcase-eyebrow"
+                  className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  Section Eyebrow
+                </label>
+                <input
+                  id="hb-showcase-eyebrow"
+                  type="text"
+                  maxLength={80}
+                  value={showcaseConfig.eyebrow}
+                  onChange={(e) =>
+                    setShowcaseConfig((prev) => ({
+                      ...prev,
+                      eyebrow: e.target.value,
+                    }))
+                  }
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hb-showcase-title"
+                  className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  Section Heading
+                </label>
+                <input
+                  id="hb-showcase-title"
+                  type="text"
+                  maxLength={140}
+                  value={showcaseConfig.title}
+                  onChange={(e) =>
+                    setShowcaseConfig((prev) => ({
+                      ...prev,
+                      title: e.target.value,
+                    }))
+                  }
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hb-showcase-limit"
+                  className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  Max Sarees on Home (1–50)
+                </label>
+                <input
+                  id="hb-showcase-limit"
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={showcaseConfig.max_items}
+                  onChange={(e) =>
+                    setShowcaseConfig((prev) => ({
+                      ...prev,
+                      max_items: Math.min(
+                        50,
+                        Math.max(1, Math.round(Number(e.target.value) || 25))
+                      ),
+                    }))
+                  }
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 font-mono text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+            </div>
           </div>
         </Card>
       ) : null}

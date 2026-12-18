@@ -1289,13 +1289,26 @@ export function AdminInvoicesQuotationsSection({
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E7DED2] pb-4">
                 <div>
                   <p className="font-serif text-2xl font-semibold tracking-wide text-[#461D28]">
-                    JIV FASHION
+                    {data.settings.store_config?.store_profile?.legal_name?.trim() ||
+                      data.settings.store_config?.store_profile?.brand_name?.trim() ||
+                      "JIV FASHION"}
                   </p>
                   <p className="text-xs text-[#695B53]">
-                    Heritage Handloom Saree Atelier · Mumbai, Maharashtra
+                    {data.settings.store_config?.store_profile?.address_line?.trim() ||
+                      "Heritage Handloom Saree Atelier"}
+                    {data.settings.store_config?.store_profile?.city_state?.trim()
+                      ? ` · ${data.settings.store_config.store_profile.city_state.trim()}`
+                      : ""}
                   </p>
                   <p className="mt-1 font-mono text-[11px] text-[#695B53]">
-                    HSN 5007 · Place of Origin: Maharashtra
+                    {data.settings.store_config?.store_profile?.hsn_code?.trim() ||
+                      "HSN 5007"}
+                    {data.settings.store_config?.store_profile?.gstin?.trim()
+                      ? ` · GSTIN ${data.settings.store_config.store_profile.gstin.trim()}`
+                      : ""}
+                    {data.settings.store_config?.store_profile?.support_email?.trim()
+                      ? ` · ${data.settings.store_config.store_profile.support_email.trim()}`
+                      : ""}
                   </p>
                 </div>
                 <div className="text-right">

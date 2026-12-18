@@ -96,6 +96,15 @@ export function StorefrontHeader({
     return enabledItems.length > 0 ? enabledItems : PRIMARY_NAV_ITEMS;
   })();
 
+  const brandName =
+    config.loaded && config.store_profile?.brand_name?.trim()
+      ? config.store_profile.brand_name.trim()
+      : "JIV FASHION";
+  const brandTagline =
+    config.loaded && config.store_profile?.brand_tagline?.trim()
+      ? config.store_profile.brand_tagline.trim()
+      : "Heritage Looms";
+
   const resolvedBagCount = bagCount ?? store.bagCount;
   const resolvedWishlistCount = wishlistCount ?? store.wishlistCount;
   const handleOpenBag = onOpenBag ?? store.openBag;
@@ -214,10 +223,10 @@ export function StorefrontHeader({
             className="group flex max-w-full flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]"
           >
             <span className="min-w-0 max-w-full truncate font-serif text-base font-medium tracking-[0.1em] text-[#461D28] transition-colors group-hover:text-[#31121B] sm:text-2xl sm:tracking-[0.24em] lg:text-[28px]">
-              JIV FASHION
+              {brandName}
             </span>
             <span className="hidden text-[8px] font-semibold tracking-[0.26em] text-[#874E2B] uppercase min-[400px]:block sm:text-[9px] sm:tracking-[0.34em]">
-              Heritage Looms
+              {brandTagline}
             </span>
           </Link>
         </div>

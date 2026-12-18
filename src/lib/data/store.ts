@@ -95,6 +95,12 @@ function mergePartialStoreConfig(
     footer_social: patch.footer_social
       ? { ...current.footer_social, ...patch.footer_social }
       : current.footer_social,
+    store_profile: patch.store_profile
+      ? { ...current.store_profile, ...patch.store_profile }
+      : current.store_profile,
+    home_showcase: patch.home_showcase
+      ? { ...current.home_showcase, ...patch.home_showcase }
+      : current.home_showcase,
     seo: patch.seo ? { ...current.seo, ...patch.seo } : current.seo,
     languages: patch.languages
       ? { ...current.languages, ...patch.languages }
