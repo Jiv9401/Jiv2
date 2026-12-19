@@ -63,7 +63,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { items, shippingAddress, couponCode, paymentMethod } = parsed.data;
+  const {
+    items,
+    shippingAddress,
+    couponCode,
+    paymentMethod,
+    analyticsAttribution,
+  } = parsed.data;
 
   const normalizedItems: CheckoutLineInput[] = items.map((item) => ({
     productId: item.productId,
@@ -126,6 +132,24 @@ export async function POST(request: NextRequest) {
   }
 
   const orderNumber = generateOrderNumber();
+  const resolvedSessionId =
+    analyticsAttribution?.sessionId?.trim() || `sess_${orderNumber}`;
+  const resolvedUtmSource = analyticsAttribution?.utmSource?.trim() || "direct";
+  const resolvedUtmMedium = analyticsAttribution?.utmMedium?.trim() || "none";
+  const resolvedUtmCampaign = analyticsAttribution?.utmCampaign?.trim() || null;
+  const resolvedClickId = analyticsAttribution?.clickId?.trim() || null;
+  const resolvedReferrer = analyticsAttribution?.referrer?.trim() || null;
+  const analyticsMetaBase: Record<string, string | number | boolean> = {
+    order_number: orderNumber,
+    item_count: items.length,
+    payment_mode: paymentMethod ?? "razorpay",
+    ...(analyticsAttribution?.visitorId
+      ? { visitor_id: analyticsAttribution.visitorId }
+      : {}),
+    ...(analyticsAttribution?.deviceType
+      ? { device_type: analyticsAttribution.deviceType }
+      : {}),
+  };
 
   let rzpOrder;
   try {
@@ -254,6 +278,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const firstDbProductId =
+      breakdown.items[0]?.productId && isValidUuid(breakdown.items[0].productId)
+        ? breakdown.items[0].productId
+        : null;
+
+    await admin.from("analytics_events").insert({
+      event_type: "begin_checkout",
+      product_id: firstDbProductId,
+      collection_slug: null,
+      session_id: resolvedSessionId,
+      revenue_inr: breakdown.totalInr,
+      utm_source: resolvedUtmSource,
+      utm_medium: resolvedUtmMedium,
+      utm_campaign: resolvedUtmCampaign,
+      click_id: resolvedClickId,
+      referrer: resolvedReferrer,
+      metadata: {
+        ...analyticsMetaBase,
+        path: "/checkout",
+      },
+    });
+
     if (isCodOrder) {
       await decrementSupabaseStockAndCoupon(
         admin,
@@ -267,13 +313,17 @@ export async function POST(request: NextRequest) {
 
       await admin.from("analytics_events").insert({
         event_type: "purchase",
-        product_id: breakdown.items[0]?.productId ?? null,
+        product_id: firstDbProductId,
         collection_slug: null,
-        session_id: `sess_${orderNumber}`,
+        session_id: resolvedSessionId,
         revenue_inr: breakdown.totalInr,
+        utm_source: resolvedUtmSource,
+        utm_medium: resolvedUtmMedium,
+        utm_campaign: resolvedUtmCampaign,
+        click_id: resolvedClickId,
+        referrer: resolvedReferrer,
         metadata: {
-          order_number: orderNumber,
-          item_count: breakdown.items.length,
+          ...analyticsMetaBase,
           payment_mode: "cod",
         },
       });

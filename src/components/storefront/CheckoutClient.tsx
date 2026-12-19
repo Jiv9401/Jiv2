@@ -41,6 +41,7 @@ import {
   useStore,
   type CartItem,
 } from "@/components/storefront/StoreProvider";
+import { getAnalyticsAttribution } from "@/lib/analytics/client-tracker";
 import type { ShippingAddress } from "@/types/database";
 import {
   safeClientHref,
@@ -865,6 +866,7 @@ export function CheckoutClient({
           },
           couponCode: couponStatus.valid ? couponStatus.code : null,
           paymentMethod: selectedPaymentMethod,
+          analyticsAttribution: getAnalyticsAttribution() ?? undefined,
         }),
       });
 

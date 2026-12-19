@@ -27,6 +27,7 @@ import {
   getDiscountPercent,
 } from "@/lib/storefront/product-helpers";
 import { safeClientMediaSrc, safeSlugSegment } from "@/lib/security/client-url";
+import { trackStorefrontEvent } from "@/lib/analytics/client-tracker";
 import { cn, formatINR } from "@/lib/utils";
 
 const FALLBACK_DRAPE_IMAGE =
@@ -117,6 +118,14 @@ function GlobalQuickViewBody({
 
   const [showSecondary, setShowSecondary] = useState(false);
   const [fallPicoAdded, setFallPicoAdded] = useState(false);
+
+  useEffect(() => {
+    trackStorefrontEvent({
+      eventType: "product_view",
+      productId: product.id,
+      collectionSlug: product.collection_slug ?? null,
+    });
+  }, [product.id, product.collection_slug]);
 
   const activeImage = showSecondary
     ? safeClientMediaSrc(

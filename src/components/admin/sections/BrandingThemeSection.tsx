@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import {
   Building2,
   Check,
   Globe,
+  Image as ImageIcon,
   Mail,
   MapPin,
   Palette,
@@ -12,6 +14,7 @@ import {
   Search,
   Share2,
   Sparkles,
+  Upload,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import { SEASONAL_THEME_MANIFESTS } from "@/themes/registry";
@@ -23,6 +26,7 @@ import {
   useStorefrontConfig,
 } from "@/components/storefront/StorefrontConfigProvider";
 import { Card } from "@/components/ui/card";
+import { safeClientMediaSrc } from "@/lib/security/client-url";
 import { cn } from "@/lib/utils";
 
 export interface AdminBrandingThemeSectionProps {
@@ -78,6 +82,33 @@ export function AdminBrandingThemeSection({
     ...storeConfig.store_profile,
   }));
   const [syncPolicyAndWhatsapp, setSyncPolicyAndWhatsapp] = useState(true);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  async function handleLogoUpload(file: File) {
+    setUploadingLogo(true);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "branding");
+      const res = await fetch("/api/admin/media", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Logo upload failed.");
+      }
+      const uploaded = (await res.json()) as { url: string };
+      setStoreProfile((prev) => ({ ...prev, logo_url: uploaded.url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Logo upload failed.");
+    } finally {
+      setUploadingLogo(false);
+    }
+  }
 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -151,8 +182,9 @@ export function AdminBrandingThemeSection({
       const cleanedEmail = storeProfile.support_email.trim();
       const cleanedPhone = storeProfile.support_phone.trim();
       const patchBody: Record<string, unknown> = {
-        store_config: {
+          store_config: {
           store_profile: {
+            logo_url: storeProfile.logo_url.trim(),
             brand_name: storeProfile.brand_name.trim() || "JIV FASHION",
             brand_tagline: storeProfile.brand_tagline.trim(),
             brand_description: storeProfile.brand_description.trim(),
@@ -418,6 +450,63 @@ export function AdminBrandingThemeSection({
             >
               {saving ? "Saving..." : "Save Store Details"}
             </button>
+          </div>
+
+          <div className="flex flex-col gap-4 border border-[#E7DED2] bg-[#FCF9F3] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-28 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#F8F5EE] p-1.5">
+                {storeProfile.logo_url?.trim() ? (
+                  <Image
+                    src={safeClientMediaSrc(
+                      storeProfile.logo_url,
+                      "/images/jiv-fashion-logo.jpg"
+                    )}
+                    alt={storeProfile.brand_name || "Jiv Fashion"}
+                    width={160}
+                    height={106}
+                    unoptimized
+                    className="h-full w-auto object-contain"
+                  />
+                ) : (
+                  <ImageIcon className="h-6 w-6 text-[#874E2B]/50" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <label
+                  htmlFor="sp-logo-url"
+                  className="block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                >
+                  Brand Logo URL (Header, Footer, Admin &amp; Invoices)
+                </label>
+                <input
+                  id="sp-logo-url"
+                  type="text"
+                  maxLength={2048}
+                  value={storeProfile.logo_url ?? ""}
+                  onChange={(e) =>
+                    setStoreProfile((prev) => ({
+                      ...prev,
+                      logo_url: e.target.value,
+                    }))
+                  }
+                  placeholder="/images/jiv-fashion-logo.jpg"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 font-mono text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+            </div>
+            <label className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-[#874E2B] bg-white px-4 py-2 text-xs font-semibold text-[#461D28] uppercase hover:bg-[#F3EADD]">
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{uploadingLogo ? "Uploading..." : "Upload Logo"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleLogoUpload(file);
+                }}
+              />
+            </label>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

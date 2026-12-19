@@ -76,7 +76,57 @@ export interface AdminTrafficSourceItem {
   referrer: string;
   visitors: number;
   orders: number;
+  conversionPct: number;
   revenueInr: number;
+}
+
+export interface AdminDeviceBreakdownItem {
+  device: "mobile" | "tablet" | "desktop";
+  label: string;
+  visitors: number;
+  sharePct: number;
+}
+
+export interface AdminDailyTrendItem {
+  date: string;
+  visitors: number;
+  pageViews: number;
+  orders: number;
+  conversionPct: number;
+  revenueInr: number;
+}
+
+export interface AdminLandingPageItem {
+  path: string;
+  views: number;
+  visitors: number;
+}
+
+export interface AdminLocationBreakdownItem {
+  location: string;
+  visitors: number;
+  orders: number;
+  revenueInr: number;
+}
+
+export interface AdminPaymentBreakdownItem {
+  method: "razorpay" | "upi_prepaid" | "cod";
+  label: string;
+  orders: number;
+  sharePct: number;
+  revenueInr: number;
+}
+
+export interface AdminWindowFunnel {
+  visitors: number;
+  productViewVisitors: number;
+  addToBagVisitors: number;
+  beginCheckoutVisitors: number;
+  ordersCompleted: number;
+  viewToBagPct: number;
+  bagToCheckoutPct: number;
+  checkoutToOrderPct: number;
+  checkoutAbandonmentPct: number;
 }
 
 export interface AdminMostViewedProductItem {
@@ -93,10 +143,23 @@ export interface AdminMostViewedProductItem {
 export interface AdminWindowAnalytics {
   days: AnalyticsWindowDays;
   visitors: number;
+  sessions: number;
+  pageViews: number;
+  newVisitors: number;
+  returningVisitors: number;
+  todayVisitors: number;
+  todayOrders: number;
+  todayConversionPct: number;
   ordersCount: number;
   conversionRatePct: number;
   avgOrderValueInr: number;
   revenueInr: number;
+  windowFunnel: AdminWindowFunnel;
+  deviceBreakdown: AdminDeviceBreakdownItem[];
+  dailyTrend: AdminDailyTrendItem[];
+  topLandingPages: AdminLandingPageItem[];
+  topLocations: AdminLocationBreakdownItem[];
+  paymentBreakdown: AdminPaymentBreakdownItem[];
   trafficSources: AdminTrafficSourceItem[];
   mostViewedProducts: AdminMostViewedProductItem[];
 }
@@ -469,7 +532,7 @@ export function buildAdminDashboardPayload(
     productCollectionMap.set(prod.id, resolvedName);
   }
 
-  // Windowed Analytics (7 | 30 | 60 days)
+  // Windowed Analytics (7 | 30 | 60 days) — Original real storefront users
   const windowEvents = input.analytics.filter(
     (evt) => safeTimestampMs(evt.created_at) >= cutoffWindowMs
   );
@@ -477,16 +540,152 @@ export function buildAdminDashboardPayload(
     (o) => safeTimestampMs(o.created_at) >= cutoffWindowMs
   );
 
+  const uniqueVisitorKeys = new Set<string>();
   const uniqueVisitorSessions = new Set<string>();
+  const newVisitorKeys = new Set<string>();
+  const returningVisitorKeys = new Set<string>();
+  const todayVisitorKeys = new Set<string>();
+
+  const productViewVisitorSet = new Set<string>();
+  const addToBagVisitorSet = new Set<string>();
+  const checkoutVisitorSet = new Set<string>();
+  let windowPageViewCount = 0;
+
+  const deviceSets: Record<"mobile" | "tablet" | "desktop", Set<string>> = {
+    mobile: new Set<string>(),
+    tablet: new Set<string>(),
+    desktop: new Set<string>(),
+  };
+
+  const dailyMap = new Map<
+    string,
+    { visitors: Set<string>; pageViews: number; orders: number; revenueInr: number }
+  >();
+  const pathMap = new Map<string, { views: number; visitors: Set<string> }>();
+  const locationMap = new Map<
+    string,
+    { visitors: Set<string>; orders: number; revenueInr: number }
+  >();
+
   for (const evt of windowEvents) {
-    if (evt.session_id && evt.session_id.trim()) {
-      uniqueVisitorSessions.add(evt.session_id.trim());
+    const rawSession = evt.session_id?.trim() || "";
+    const metaVisitor = metadataString(evt.metadata, "visitor_id");
+    const visitorKey = metaVisitor || rawSession;
+    const isSyntheticOrderSession =
+      !metaVisitor && rawSession.startsWith("sess_JIV-");
+
+    if (rawSession && !isSyntheticOrderSession) {
+      uniqueVisitorSessions.add(rawSession);
+    }
+    if (visitorKey && !isSyntheticOrderSession) {
+      uniqueVisitorKeys.add(visitorKey);
+      if (evt.metadata?.is_returning === true) {
+        returningVisitorKeys.add(visitorKey);
+      } else {
+        newVisitorKeys.add(visitorKey);
+      }
+
+      const rawDevice = metadataString(evt.metadata, "device_type");
+      const dev: "mobile" | "tablet" | "desktop" =
+        rawDevice === "mobile" || rawDevice === "tablet" ? rawDevice : "desktop";
+      deviceSets[dev].add(visitorKey);
+    }
+
+    const istDate = toIstDateKey(evt.created_at);
+    if (istDate === todayIst && visitorKey && !isSyntheticOrderSession) {
+      todayVisitorKeys.add(visitorKey);
+    }
+
+    if (istDate) {
+      const dayEntry = dailyMap.get(istDate) ?? {
+        visitors: new Set<string>(),
+        pageViews: 0,
+        orders: 0,
+        revenueInr: 0,
+      };
+      if (visitorKey && !isSyntheticOrderSession) {
+        dayEntry.visitors.add(visitorKey);
+      }
+      if (evt.event_type === "page_view") {
+        dayEntry.pageViews += 1;
+      }
+      dailyMap.set(istDate, dayEntry);
+    }
+
+    if (evt.event_type === "page_view") {
+      windowPageViewCount += 1;
+      const pagePath = metadataString(evt.metadata, "path") || "/";
+      const pathBucket = pathMap.get(pagePath) ?? {
+        views: 0,
+        visitors: new Set<string>(),
+      };
+      pathBucket.views += 1;
+      if (visitorKey && !isSyntheticOrderSession) {
+        pathBucket.visitors.add(visitorKey);
+      }
+      pathMap.set(pagePath, pathBucket);
+    }
+
+    if (evt.event_type === "product_view" && visitorKey) {
+      productViewVisitorSet.add(visitorKey);
+    }
+    if (evt.event_type === "add_to_bag" && visitorKey) {
+      addToBagVisitorSet.add(visitorKey);
+    }
+    if (evt.event_type === "begin_checkout" && visitorKey) {
+      checkoutVisitorSet.add(visitorKey);
+    }
+
+    const geoCity = metadataString(evt.metadata, "city");
+    const geoRegion = metadataString(evt.metadata, "region");
+    if ((geoCity || geoRegion) && visitorKey && !isSyntheticOrderSession) {
+      const locLabel = [geoCity, geoRegion].filter(Boolean).join(", ");
+      const locBucket = locationMap.get(locLabel) ?? {
+        visitors: new Set<string>(),
+        orders: 0,
+        revenueInr: 0,
+      };
+      locBucket.visitors.add(visitorKey);
+      locationMap.set(locLabel, locBucket);
     }
   }
+
+  for (const order of windowPaidOrders) {
+    const istDate = toIstDateKey(order.created_at);
+    if (istDate) {
+      const dayEntry = dailyMap.get(istDate) ?? {
+        visitors: new Set<string>(),
+        pageViews: 0,
+        orders: 0,
+        revenueInr: 0,
+      };
+      dayEntry.orders += 1;
+      dayEntry.revenueInr += Math.round(order.total_inr ?? 0);
+      dailyMap.set(istDate, dayEntry);
+    }
+
+    const orderLoc = [
+      order.shipping_address?.city?.trim(),
+      order.shipping_address?.state?.trim(),
+    ]
+      .filter(Boolean)
+      .join(", ");
+    if (orderLoc) {
+      const locBucket = locationMap.get(orderLoc) ?? {
+        visitors: new Set<string>(),
+        orders: 0,
+        revenueInr: 0,
+      };
+      locBucket.orders += 1;
+      locBucket.revenueInr += Math.round(order.total_inr ?? 0);
+      locationMap.set(orderLoc, locBucket);
+    }
+  }
+
   const windowVisitors =
-    uniqueVisitorSessions.size > 0
-      ? uniqueVisitorSessions.size
-      : windowEvents.length;
+    uniqueVisitorKeys.size > 0
+      ? uniqueVisitorKeys.size
+      : uniqueVisitorSessions.size;
   const windowOrdersCount = windowPaidOrders.length;
   const windowRevenueInr = windowPaidOrders.reduce(
     (sum, o) => sum + Math.round(o.total_inr ?? 0),
@@ -500,6 +699,128 @@ export function buildAdminDashboardPayload(
     windowVisitors > 0
       ? Math.min(100, roundPct(windowOrdersCount, windowVisitors))
       : 0;
+
+  const todayVisitors = todayVisitorKeys.size;
+  const todayPaidOrders = paidOrders.filter(
+    (o) => toIstDateKey(o.created_at) === todayIst
+  ).length;
+  const todayConversionPct =
+    todayVisitors > 0
+      ? Math.min(100, roundPct(todayPaidOrders, todayVisitors))
+      : 0;
+
+  const checkoutCountForDropoff = Math.max(
+    checkoutVisitorSet.size,
+    windowOrdersCount
+  );
+  const checkoutToOrderPct =
+    checkoutCountForDropoff > 0
+      ? Math.min(100, roundPct(windowOrdersCount, checkoutCountForDropoff))
+      : 0;
+
+  const windowFunnel: AdminWindowFunnel = {
+    visitors: windowVisitors,
+    productViewVisitors: productViewVisitorSet.size,
+    addToBagVisitors: addToBagVisitorSet.size,
+    beginCheckoutVisitors: checkoutVisitorSet.size,
+    ordersCompleted: windowOrdersCount,
+    viewToBagPct:
+      productViewVisitorSet.size > 0
+        ? Math.min(100, roundPct(addToBagVisitorSet.size, productViewVisitorSet.size))
+        : 0,
+    bagToCheckoutPct:
+      addToBagVisitorSet.size > 0
+        ? Math.min(100, roundPct(checkoutVisitorSet.size, addToBagVisitorSet.size))
+        : 0,
+    checkoutToOrderPct,
+    checkoutAbandonmentPct:
+      checkoutVisitorSet.size > 0
+        ? Math.max(0, Number((100 - checkoutToOrderPct).toFixed(1)))
+        : 0,
+  };
+
+  const totalDeviceVisitors =
+    deviceSets.mobile.size + deviceSets.desktop.size + deviceSets.tablet.size;
+  const deviceBreakdown: AdminDeviceBreakdownItem[] = (
+    [
+      { device: "mobile", label: "Mobile Shoppers" },
+      { device: "desktop", label: "Desktop / Laptop" },
+      { device: "tablet", label: "Tablet" },
+    ] as const
+  ).map((d) => ({
+    device: d.device,
+    label: d.label,
+    visitors: deviceSets[d.device].size,
+    sharePct: roundPct(deviceSets[d.device].size, totalDeviceVisitors),
+  }));
+
+  const dailyTrend: AdminDailyTrendItem[] = Array.from(dailyMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, stats]) => {
+      const visCount = stats.visitors.size;
+      return {
+        date,
+        visitors: visCount,
+        pageViews: stats.pageViews,
+        orders: stats.orders,
+        conversionPct: visCount > 0 ? Math.min(100, roundPct(stats.orders, visCount)) : 0,
+        revenueInr: stats.revenueInr,
+      };
+    });
+
+  const topLandingPages: AdminLandingPageItem[] = Array.from(pathMap.entries())
+    .map(([path, stats]) => ({
+      path,
+      views: stats.views,
+      visitors: stats.visitors.size,
+    }))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 8);
+
+  const topLocations: AdminLocationBreakdownItem[] = Array.from(
+    locationMap.entries()
+  )
+    .map(([location, stats]) => ({
+      location,
+      visitors: stats.visitors.size,
+      orders: stats.orders,
+      revenueInr: stats.revenueInr,
+    }))
+    .sort(
+      (a, b) =>
+        b.revenueInr - a.revenueInr ||
+        b.orders - a.orders ||
+        b.visitors - a.visitors
+    )
+    .slice(0, 8);
+
+  const payAgg: Record<
+    "razorpay" | "upi_prepaid" | "cod",
+    { label: string; orders: number; revenueInr: number }
+  > = {
+    razorpay: { label: "Razorpay Online", orders: 0, revenueInr: 0 },
+    upi_prepaid: { label: "UPI Prepaid", orders: 0, revenueInr: 0 },
+    cod: { label: "Cash on Delivery (COD)", orders: 0, revenueInr: 0 },
+  };
+  for (const order of windowPaidOrders) {
+    const m: "razorpay" | "upi_prepaid" | "cod" =
+      order.payment_method === "cod"
+        ? "cod"
+        : order.payment_method === "upi_prepaid"
+          ? "upi_prepaid"
+          : "razorpay";
+    payAgg[m].orders += 1;
+    payAgg[m].revenueInr += Math.round(order.total_inr ?? 0);
+  }
+  const paymentBreakdown: AdminPaymentBreakdownItem[] = (
+    ["razorpay", "upi_prepaid", "cod"] as const
+  ).map((method) => ({
+    method,
+    label: payAgg[method].label,
+    orders: payAgg[method].orders,
+    sharePct: roundPct(payAgg[method].orders, windowOrdersCount),
+    revenueInr: payAgg[method].revenueInr,
+  }));
 
   // Traffic Sources inside window
   const sourceAgg = new Map<
@@ -553,7 +874,11 @@ export function buildAdminDashboardPayload(
       bucket.referrer = referrer;
     }
     if (evt.session_id?.trim()) {
-      bucket.sessions.add(evt.session_id.trim());
+      const metaVisitor = metadataString(evt.metadata, "visitor_id");
+      const vKey = metaVisitor || evt.session_id.trim();
+      if (!vKey.startsWith("sess_JIV-")) {
+        bucket.sessions.add(vKey);
+      }
     }
     if (evt.event_type === "purchase") {
       bucket.orders += 1;
@@ -566,16 +891,23 @@ export function buildAdminDashboardPayload(
   const trafficSources: AdminTrafficSourceItem[] = Array.from(
     sourceAgg.values()
   )
-    .map((bucket) => ({
-      source: bucket.source,
-      medium: bucket.medium,
-      campaign: bucket.campaign,
-      clickIdTag: bucket.clickIdTag,
-      referrer: bucket.referrer,
-      visitors: bucket.sessions.size,
-      orders: bucket.orders,
-      revenueInr: bucket.revenueInr,
-    }))
+    .map((bucket) => {
+      const srcVisitors = bucket.sessions.size;
+      return {
+        source: bucket.source,
+        medium: bucket.medium,
+        campaign: bucket.campaign,
+        clickIdTag: bucket.clickIdTag,
+        referrer: bucket.referrer,
+        visitors: srcVisitors,
+        orders: bucket.orders,
+        conversionPct:
+          srcVisitors > 0
+            ? Math.min(100, roundPct(bucket.orders, srcVisitors))
+            : 0,
+        revenueInr: bucket.revenueInr,
+      };
+    })
     .sort((a, b) => b.revenueInr - a.revenueInr || b.visitors - a.visitors);
 
   // Most Viewed Products inside window
@@ -632,10 +964,23 @@ export function buildAdminDashboardPayload(
   const windowAnalytics: AdminWindowAnalytics = {
     days: analyticsDays,
     visitors: windowVisitors,
+    sessions: uniqueVisitorSessions.size,
+    pageViews: windowPageViewCount,
+    newVisitors: newVisitorKeys.size,
+    returningVisitors: returningVisitorKeys.size,
+    todayVisitors,
+    todayOrders: todayPaidOrders,
+    todayConversionPct,
     ordersCount: windowOrdersCount,
     conversionRatePct: windowConversionPct,
     avgOrderValueInr: windowAovInr,
     revenueInr: windowRevenueInr,
+    windowFunnel,
+    deviceBreakdown,
+    dailyTrend,
+    topLandingPages,
+    topLocations,
+    paymentBreakdown,
     trafficSources,
     mostViewedProducts,
   };

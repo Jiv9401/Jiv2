@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Check, Clock, Globe, Mail, MapPin, Phone } from "lucide-react";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
-import { safeClientHref, safeEmailHref } from "@/lib/security/client-url";
+import {
+  safeClientHref,
+  safeClientMediaSrc,
+  safeEmailHref,
+} from "@/lib/security/client-url";
 
 const COLLECTION_LINKS = [
   { label: "Collections", href: "/collections" },
@@ -45,6 +50,9 @@ export function StorefrontFooter() {
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
 
   const profile = config.store_profile;
+  const logoUrl = config.loaded
+    ? safeClientMediaSrc(profile?.logo_url, "")
+    : "/images/jiv-fashion-logo.jpg";
   const brandName =
     config.loaded && profile?.brand_name?.trim()
       ? profile.brand_name.trim()
@@ -159,9 +167,22 @@ export function StorefrontFooter() {
           <div className="col-span-2 space-y-4 sm:space-y-5 lg:col-span-4">
             <div>
               <Link href="/" className="inline-block">
-                <span className="font-serif text-2xl font-medium tracking-[0.18em] text-[#F8EDDA] sm:text-3xl sm:tracking-[0.22em]">
-                  {brandName}
-                </span>
+                {logoUrl ? (
+                  <span className="inline-flex items-center border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5 shadow-xs">
+                    <Image
+                      src={logoUrl}
+                      alt={brandName}
+                      width={200}
+                      height={133}
+                      unoptimized
+                      className="h-12 w-auto object-contain sm:h-14"
+                    />
+                  </span>
+                ) : (
+                  <span className="font-serif text-2xl font-medium tracking-[0.18em] text-[#F8EDDA] sm:text-3xl sm:tracking-[0.22em]">
+                    {brandName}
+                  </span>
+                )}
               </Link>
               {brandTagline ? (
                 <p className="mt-1 text-[10px] font-semibold tracking-[0.26em] text-[#F3D3AD] uppercase sm:tracking-[0.32em]">

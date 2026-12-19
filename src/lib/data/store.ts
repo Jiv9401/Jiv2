@@ -690,7 +690,7 @@ export async function getAnalyticsEvents(): Promise<AnalyticsEvent[]> {
     .from("analytics_events")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(500);
+    .limit(5000);
   return (data as AnalyticsEvent[] | null) ?? [];
 }
 

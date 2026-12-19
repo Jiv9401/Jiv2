@@ -9,6 +9,7 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Heart,
@@ -23,7 +24,7 @@ import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { useStore } from "@/components/storefront/StoreProvider";
 import { RouteChangeObserver } from "@/components/storefront/RouteChangeObserver";
-import { safeClientHref } from "@/lib/security/client-url";
+import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import { cn } from "@/lib/utils";
 
 export interface StorefrontHeaderProps {
@@ -96,6 +97,9 @@ export function StorefrontHeader({
     return enabledItems.length > 0 ? enabledItems : PRIMARY_NAV_ITEMS;
   })();
 
+  const logoUrl = config.loaded
+    ? safeClientMediaSrc(config.store_profile?.logo_url, "")
+    : "/images/jiv-fashion-logo.jpg";
   const brandName =
     config.loaded && config.store_profile?.brand_name?.trim()
       ? config.store_profile.brand_name.trim()
@@ -216,18 +220,33 @@ export function StorefrontHeader({
           )}
         </div>
 
-        {/* Center: Maison Brand Wordmark */}
+        {/* Center: Maison Brand Logo / Wordmark */}
         <div className="flex min-w-0 flex-1 flex-col items-center justify-center text-center lg:flex-initial">
           <Link
             href="/"
+            aria-label={brandName}
             className="group flex max-w-full flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]"
           >
-            <span className="min-w-0 max-w-full truncate font-serif text-base font-medium tracking-[0.1em] text-[#461D28] transition-colors group-hover:text-[#31121B] sm:text-2xl sm:tracking-[0.24em] lg:text-[28px]">
-              {brandName}
-            </span>
-            <span className="hidden text-[8px] font-semibold tracking-[0.26em] text-[#874E2B] uppercase min-[400px]:block sm:text-[9px] sm:tracking-[0.34em]">
-              {brandTagline}
-            </span>
+            {logoUrl ? (
+              <Image
+                src={logoUrl}
+                alt={brandName}
+                width={200}
+                height={133}
+                priority
+                unoptimized
+                className="h-12 w-auto max-w-[140px] object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.03] sm:h-14 sm:max-w-[175px]"
+              />
+            ) : (
+              <>
+                <span className="min-w-0 max-w-full truncate font-serif text-base font-medium tracking-[0.1em] text-[#461D28] transition-colors group-hover:text-[#31121B] sm:text-2xl sm:tracking-[0.24em] lg:text-[28px]">
+                  {brandName}
+                </span>
+                <span className="hidden text-[8px] font-semibold tracking-[0.26em] text-[#874E2B] uppercase min-[400px]:block sm:text-[9px] sm:tracking-[0.34em]">
+                  {brandTagline}
+                </span>
+              </>
+            )}
           </Link>
         </div>
 

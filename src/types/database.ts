@@ -322,6 +322,7 @@ export interface StoreCourierAccountConfig {
 }
 
 export interface StoreProfileConfig {
+  logo_url: string;
   brand_name: string;
   brand_tagline: string;
   brand_description: string;

@@ -100,7 +100,9 @@ export function buildOrganizationJsonLd(settings: SiteSettings) {
           },
         }
       : {}),
-    logo: buildAbsoluteUrl("/favicon.ico"),
+    logo: buildAbsoluteUrl(
+      profile?.logo_url?.trim() || "/images/jiv-fashion-logo.jpg"
+    ),
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 }

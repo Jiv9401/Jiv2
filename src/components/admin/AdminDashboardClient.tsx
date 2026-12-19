@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type FormEvent,
 } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -937,6 +938,16 @@ notify pgrst, 'reload schema';`;
       <div className="flex min-h-screen flex-col justify-center bg-[#FCF9F3] px-4 py-12 text-[#2D2020]">
         <div className="mx-auto w-full max-w-md border border-[#E7DED2] bg-[#FCF9F3] shadow-sm">
           <div className="border-b border-[#461D28] bg-[#31121B] px-6 py-6 text-[#F8EDDA]">
+            <div className="mb-3 inline-flex border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5">
+              <Image
+                src="/images/jiv-fashion-logo.jpg"
+                alt="Jiv Fashion"
+                width={180}
+                height={120}
+                unoptimized
+                className="h-11 w-auto object-contain"
+              />
+            </div>
             <p className="text-[11px] font-semibold tracking-[0.26em] text-[#F3EADD] uppercase">
               JIV FASHION Atelier
             </p>
@@ -1204,12 +1215,26 @@ notify pgrst, 'reload schema';`;
       {/* Fixed Non-Scrolling Sticky Left Sidebar (Desktop) */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-[#461D28] bg-[#31121B] text-[#F8EDDA] lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <div className="shrink-0 border-b border-[#461D28] px-6 py-5">
-          <Link href="/admin" className="block">
-            <span className="font-serif text-xl font-semibold tracking-[0.2em] text-[#F8EDDA]">
-              JIV FASHION
-            </span>
+          <Link
+            href="/admin"
+            className="inline-flex border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5"
+          >
+            <Image
+              src={
+                data?.settings.store_config?.store_profile?.logo_url?.trim() ||
+                "/images/jiv-fashion-logo.jpg"
+              }
+              alt={
+                data?.settings.store_config?.store_profile?.brand_name?.trim() ||
+                "JIV FASHION"
+              }
+              width={180}
+              height={120}
+              unoptimized
+              className="h-11 w-auto object-contain"
+            />
           </Link>
-          <p className="mt-1 text-[10px] font-semibold tracking-[0.24em] text-[#E7DED2] uppercase">
+          <p className="mt-2 text-[10px] font-semibold tracking-[0.24em] text-[#E7DED2] uppercase">
             Atelier Operations CMS
           </p>
         </div>

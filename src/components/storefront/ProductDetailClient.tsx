@@ -37,6 +37,7 @@ import {
   getDiscountPercent,
 } from "@/lib/storefront/product-helpers";
 import { safeClientMediaSrc, safeSlugSegment } from "@/lib/security/client-url";
+import { trackStorefrontEvent } from "@/lib/analytics/client-tracker";
 import { cn, formatINR } from "@/lib/utils";
 
 export interface ProductDetailClientProps {
@@ -122,6 +123,14 @@ export function ProductDetailClient({
   );
 
   React.useEffect(() => {
+    trackStorefrontEvent({
+      eventType: "product_view",
+      productId: product.id,
+      collectionSlug: product.collection_slug ?? null,
+    });
+  }, [product.id, product.collection_slug]);
+
+  React.useEffect(() => {
     return () => {
       if (feedbackTimerRef.current) {
         clearTimeout(feedbackTimerRef.current);
@@ -170,6 +179,11 @@ export function ProductDetailClient({
   const handleVariantSelect = (variantId: string) => {
     setSelectedVariantId(variantId);
     setActiveSlideIndex(0);
+    trackStorefrontEvent({
+      eventType: "swatch_switch",
+      productId: product.id,
+      collectionSlug: product.collection_slug ?? null,
+    });
   };
 
   const handlePrevSlide = React.useCallback(() => {

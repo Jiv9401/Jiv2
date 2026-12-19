@@ -6,6 +6,7 @@ import { ThemeEngineProvider } from "@/themes/ThemeEngineProvider";
 import { StorefrontConfigProvider } from "@/components/storefront/StorefrontConfigProvider";
 import { StoreProvider } from "@/components/storefront/StoreProvider";
 import { MetaPixel } from "@/components/storefront/MetaPixel";
+import { StorefrontTracker } from "@/components/analytics/StorefrontTracker";
 import { CartDrawer } from "@/components/storefront/CartDrawer";
 import { GlobalQuickViewModal } from "@/components/storefront/GlobalQuickViewModal";
 
@@ -88,6 +89,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <CartDrawer />
                 <GlobalQuickViewModal />
                 <MetaPixel />
+                <StorefrontTracker />
               </StoreProvider>
             </StorefrontConfigProvider>
           </ThemeEngineProvider>

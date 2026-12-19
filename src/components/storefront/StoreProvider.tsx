@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Product, ProductVariant } from "@/types/database";
+import { trackStorefrontEvent } from "@/lib/analytics/client-tracker";
 
 export const DEFAULT_FALL_PICO_FEE_INR = 750;
 export const DEFAULT_BLOUSE_STITCHING_FEE_INR = 2800;
@@ -391,6 +392,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
 
     setIsBagOpen(true);
+    trackStorefrontEvent({
+      eventType: "add_to_bag",
+      productId: product.id,
+      collectionSlug: product.collection_slug ?? null,
+    });
   }, []);
 
   const removeItem = useCallback((itemId: string) => {
@@ -514,8 +520,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const toggleWishlist = useCallback((productId: string) => {
+    let addedToWishlist = false;
     updatePersistedState((prev) => {
       const exists = prev.wishlistIds.includes(productId);
+      addedToWishlist = !exists;
       return {
         ...prev,
         wishlistIds: exists
@@ -523,6 +531,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : [...prev.wishlistIds, productId],
       };
     });
+    if (addedToWishlist) {
+      trackStorefrontEvent({
+        eventType: "wishlist_add",
+        productId,
+      });
+    }
   }, []);
 
   const openQuickView = useCallback(

@@ -302,16 +302,44 @@ export async function POST(request: NextRequest) {
       const entries = buildOrderLedgerRows(order, nowIso);
       await admin.from("accounting_ledger").insert(entries);
 
+      const { data: checkoutEvt } = await admin
+        .from("analytics_events")
+        .select(
+          "session_id, utm_source, utm_medium, utm_campaign, click_id, referrer, metadata"
+        )
+        .eq("event_type", "begin_checkout")
+        .contains("metadata", { order_number: order.order_number })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const checkoutMeta =
+        (checkoutEvt?.metadata as Record<string, string | number | boolean> | null) ??
+        {};
+
       await admin.from("analytics_events").insert({
         event_type: "purchase",
         product_id: order.items?.[0]?.product_id ?? null,
         collection_slug: null,
-        session_id: `sess_${order.order_number}`,
+        session_id:
+          (checkoutEvt?.session_id as string | undefined) ||
+          `sess_${order.order_number}`,
         revenue_inr: order.total_inr,
+        utm_source: (checkoutEvt?.utm_source as string | undefined) || "direct",
+        utm_medium: (checkoutEvt?.utm_medium as string | undefined) || "none",
+        utm_campaign: (checkoutEvt?.utm_campaign as string | undefined) || null,
+        click_id: (checkoutEvt?.click_id as string | undefined) || null,
+        referrer: (checkoutEvt?.referrer as string | undefined) || null,
         metadata: {
           order_number: order.order_number,
           item_count: order.items?.length ?? 0,
           payment_mode: demoBypass ? "demo" : "razorpay",
+          ...(checkoutMeta.visitor_id
+            ? { visitor_id: checkoutMeta.visitor_id }
+            : {}),
+          ...(checkoutMeta.device_type
+            ? { device_type: checkoutMeta.device_type }
+            : {}),
         },
       });
     }

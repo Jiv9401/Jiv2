@@ -181,6 +181,19 @@ export const CreateOrderBodySchema = z
       .nullable()
       .optional(),
     paymentMethod: z.enum(["razorpay", "upi_prepaid", "cod"]).optional(),
+    analyticsAttribution: z
+      .object({
+        sessionId: z.string().trim().max(120).optional(),
+        visitorId: z.string().trim().max(120).optional(),
+        utmSource: optionalSafeText(120),
+        utmMedium: optionalSafeText(120),
+        utmCampaign: optionalSafeText(160),
+        clickId: optionalSafeText(160),
+        referrer: optionalSafeText(300),
+        deviceType: z.enum(["mobile", "tablet", "desktop"]).optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -923,6 +936,7 @@ const StoreConfigPatchSchema = z
       .optional(),
     store_profile: z
       .object({
+        logo_url: z.union([z.literal(""), mediaAssetUrlSchema]).optional(),
         brand_name: safeText(1, 80).optional(),
         brand_tagline: safeText(0, 140).optional(),
         brand_description: safeText(0, 500).optional(),
