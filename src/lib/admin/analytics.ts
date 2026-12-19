@@ -13,6 +13,7 @@ import type {
   NewsletterSubscriber,
   Order,
   Product,
+  Profile,
   ReturnExchangeRequest,
   Shipment,
   SiteSettings,
@@ -242,6 +243,7 @@ export interface AdminDashboardPayload {
   subscribers: NewsletterSubscriber[];
   blockedNumbers: BlockedNumber[];
   activityLogs: AdminActivityLog[];
+  staffProfiles: Profile[];
   dbHealth?: DatabaseHealthStatus;
 }
 
@@ -263,6 +265,7 @@ export interface BuildAdminDashboardInput {
   subscribers?: NewsletterSubscriber[];
   blockedNumbers?: BlockedNumber[];
   activityLogs?: AdminActivityLog[];
+  staffProfiles?: Profile[];
   dbHealth?: DatabaseHealthStatus;
 }
 
@@ -1211,6 +1214,7 @@ export function buildAdminDashboardPayload(
     subscribers: input.subscribers ?? [],
     blockedNumbers,
     activityLogs: input.activityLogs ?? [],
+    staffProfiles: input.staffProfiles ?? [],
     dbHealth: input.dbHealth,
   };
 }

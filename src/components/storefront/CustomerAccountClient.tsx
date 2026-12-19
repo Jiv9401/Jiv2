@@ -1516,15 +1516,18 @@ export function CustomerAccountClient() {
               {/* Seller & Buyer */}
               <div className="grid grid-cols-1 gap-3 border border-[#E7DED2] bg-white p-3.5 text-xs sm:grid-cols-2">
                 <div className="min-w-0">
-                  <div className="mb-1.5 inline-flex border border-[#E7DED2] bg-[#F8F5EE] px-2 py-1">
+                  <div className="mb-1.5">
                     <Image
                       src={
-                        storeProfile?.logo_url?.trim() ||
-                        "/images/jiv-fashion-logo.jpg"
+                        !storeProfile?.logo_url?.trim() ||
+                        storeProfile.logo_url.trim() ===
+                          "/images/jiv-fashion-logo.jpg"
+                          ? "/images/jiv-fashion-logo.png"
+                          : storeProfile.logo_url.trim()
                       }
                       alt={storeProfile?.brand_name?.trim() || "JIV FASHION"}
-                      width={120}
-                      height={80}
+                      width={160}
+                      height={60}
                       unoptimized
                       className="h-8 w-auto object-contain"
                     />

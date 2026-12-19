@@ -97,9 +97,13 @@ export function StorefrontHeader({
     return enabledItems.length > 0 ? enabledItems : PRIMARY_NAV_ITEMS;
   })();
 
-  const logoUrl = config.loaded
+  const rawLogo = config.loaded
     ? safeClientMediaSrc(config.store_profile?.logo_url, "")
-    : "/images/jiv-fashion-logo.jpg";
+    : "/images/jiv-fashion-logo.png";
+  const logoUrl =
+    rawLogo === "/images/jiv-fashion-logo.jpg"
+      ? "/images/jiv-fashion-logo.png"
+      : rawLogo;
   const brandName =
     config.loaded && config.store_profile?.brand_name?.trim()
       ? config.store_profile.brand_name.trim()
@@ -231,11 +235,11 @@ export function StorefrontHeader({
               <Image
                 src={logoUrl}
                 alt={brandName}
-                width={200}
-                height={133}
+                width={260}
+                height={97}
                 priority
                 unoptimized
-                className="h-12 w-auto max-w-[140px] object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.03] sm:h-14 sm:max-w-[175px]"
+                className="h-11 w-auto max-w-[165px] object-contain transition-transform duration-300 group-hover:scale-[1.03] sm:h-12 sm:max-w-[205px]"
               />
             ) : (
               <>

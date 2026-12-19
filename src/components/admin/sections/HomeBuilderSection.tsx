@@ -125,9 +125,18 @@ export function AdminHomeBuilderSection({
     settings.store_config.header_menu.map((item) => ({ ...item }))
   );
 
-  // 4. Policies state
+  // 4. Policies + Store Contact & Address sync state
   const [policy, setPolicy] = useState<ExchangeReturnPolicy>(() =>
     structuredClone(settings.exchange_policy)
+  );
+  const [policyAddress, setPolicyAddress] = useState(
+    settings.store_config.store_profile?.address_line ?? ""
+  );
+  const [policyCityState, setPolicyCityState] = useState(
+    settings.store_config.store_profile?.city_state ?? ""
+  );
+  const [policyHours, setPolicyHours] = useState(
+    settings.store_config.store_profile?.business_hours ?? ""
   );
   const [freeExchangeActive, setFreeExchangeActive] = useState<boolean>(
     settings.exchange_policy.reverse_pickup_fee_inr === 0 ||
@@ -136,6 +145,20 @@ export function AdminHomeBuilderSection({
   const [showReturnWindowPublic, setShowReturnWindowPublic] = useState<boolean>(
     settings.exchange_policy.return_window_days > 0
   );
+  const [syncedUpdatedAt, setSyncedUpdatedAt] = useState(settings.updated_at);
+
+  if (syncedUpdatedAt !== settings.updated_at) {
+    setSyncedUpdatedAt(settings.updated_at);
+    setPolicy(structuredClone(settings.exchange_policy));
+    setPolicyAddress(settings.store_config.store_profile?.address_line ?? "");
+    setPolicyCityState(settings.store_config.store_profile?.city_state ?? "");
+    setPolicyHours(settings.store_config.store_profile?.business_hours ?? "");
+    setFreeExchangeActive(
+      settings.exchange_policy.reverse_pickup_fee_inr === 0 ||
+        settings.exchange_policy.free_exchange_note.trim().length > 0
+    );
+    setShowReturnWindowPublic(settings.exchange_policy.return_window_days > 0);
+  }
 
   // 5. Reels state
   const [reels, setReels] = useState<SareeReelConfig[]>(() =>
@@ -329,6 +352,15 @@ export function AdminHomeBuilderSection({
 
   async function handleSavePolicies(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const cleanedEmail =
+      policy.support_email.trim() ||
+      settings.store_config.store_profile?.support_email?.trim() ||
+      "concierge@jivfashion.in";
+    const cleanedPhone =
+      policy.support_whatsapp.trim() ||
+      settings.store_config.store_profile?.support_phone?.trim() ||
+      "+91 98200 11223";
+
     const cleanPolicy: ExchangeReturnPolicy = {
       ...policy,
       return_window_days: showReturnWindowPublic
@@ -343,8 +375,8 @@ export function AdminHomeBuilderSection({
         0,
         Number(policy.refund_processing_days) || 0
       ),
-      support_whatsapp:
-        policy.support_whatsapp.trim() || "+91 98200 11223",
+      support_email: cleanedEmail,
+      support_whatsapp: cleanedPhone,
       last_updated_label:
         policy.last_updated_label.trim() || "December 2026",
       free_exchange_note: freeExchangeActive
@@ -352,22 +384,36 @@ export function AdminHomeBuilderSection({
           "Complimentary one-time insured exchange within India."
         : "Standard reverse pickup tariff applies to exchanges.",
       eligibility_points: policy.eligibility_points
-        .map((p) => p.trim())
+        .map((p) => p.trim().slice(0, 600))
         .filter(Boolean),
       non_returnable_points: policy.non_returnable_points
-        .map((p) => p.trim())
+        .map((p) => p.trim().slice(0, 600))
         .filter(Boolean),
       how_it_works_steps: policy.how_it_works_steps
         .map((step) => ({
-          title: step.title.trim(),
-          detail: step.detail.trim(),
+          title: step.title.trim().slice(0, 160),
+          detail: step.detail.trim().slice(0, 600),
         }))
-        .filter((step) => step.title || step.detail),
+        .filter((step) => step.title && step.detail),
     };
 
     await patchSettings(
-      { exchange_policy: cleanPolicy },
-      "Pages & Exchange/Return Policy published to storefront."
+      {
+        exchange_policy: cleanPolicy,
+        store_config: {
+          store_profile: {
+            support_email: cleanedEmail,
+            support_phone: cleanedPhone,
+            address_line: policyAddress.trim(),
+            city_state: policyCityState.trim(),
+            business_hours: policyHours.trim(),
+          },
+          whatsapp: {
+            business_phone: cleanedPhone,
+          },
+        },
+      },
+      "Pages, Exchange/Return Policy, Address & Timing updated live."
     );
   }
 
@@ -1232,6 +1278,129 @@ export function AdminHomeBuilderSection({
                 }
                 className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
               />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 border-t border-[#E7DED2] pt-4 sm:grid-cols-3">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  Showroom / Return Address
+                </label>
+                <input
+                  type="text"
+                  maxLength={320}
+                  value={policyAddress}
+                  onChange={(e) => setPolicyAddress(e.target.value)}
+                  className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  City &amp; State
+                </label>
+                <input
+                  type="text"
+                  maxLength={140}
+                  value={policyCityState}
+                  onChange={(e) => setPolicyCityState(e.target.value)}
+                  className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  Atelier Hours / Timing
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={policyHours}
+                  onChange={(e) => setPolicyHours(e.target.value)}
+                  placeholder="10:30 AM – 7:30 PM IST (Mon–Sat)"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  Eligibility Checklist (1 point per line)
+                </label>
+                <textarea
+                  rows={5}
+                  value={policy.eligibility_points.join("\n")}
+                  onChange={(e) =>
+                    setPolicy((prev) => ({
+                      ...prev,
+                      eligibility_points: e.target.value.split("\n"),
+                    }))
+                  }
+                  className="w-full border border-[#E7DED2] bg-[#FCF9F3] p-3 text-xs leading-relaxed text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  Non-Returnable &amp; Custom Exclusions (1 per line)
+                </label>
+                <textarea
+                  rows={5}
+                  value={policy.non_returnable_points.join("\n")}
+                  onChange={(e) =>
+                    setPolicy((prev) => ({
+                      ...prev,
+                      non_returnable_points: e.target.value.split("\n"),
+                    }))
+                  }
+                  className="w-full border border-[#E7DED2] bg-[#FCF9F3] p-3 text-xs leading-relaxed text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-[#E7DED2] pt-4">
+              <p className="text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                Return &amp; Exchange 4-Step Process
+              </p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {policy.how_it_works_steps.map((step, idx) => (
+                  <div
+                    key={`step-${idx}`}
+                    className="space-y-2 border border-[#E7DED2] bg-[#FCF9F3] p-3"
+                  >
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={step.title}
+                      onChange={(e) =>
+                        setPolicy((prev) => ({
+                          ...prev,
+                          how_it_works_steps: prev.how_it_works_steps.map(
+                            (s, i) =>
+                              i === idx ? { ...s, title: e.target.value } : s
+                          ),
+                        }))
+                      }
+                      className="min-h-9 w-full border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                    />
+                    <textarea
+                      rows={2}
+                      maxLength={600}
+                      value={step.detail}
+                      onChange={(e) =>
+                        setPolicy((prev) => ({
+                          ...prev,
+                          how_it_works_steps: prev.how_it_works_steps.map(
+                            (s, i) =>
+                              i === idx ? { ...s, detail: e.target.value } : s
+                          ),
+                        }))
+                      }
+                      className="w-full border border-[#E7DED2] bg-white p-2 text-xs text-[#695B53] focus:border-[#461D28] focus:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div className="flex justify-end">

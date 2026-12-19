@@ -938,12 +938,12 @@ notify pgrst, 'reload schema';`;
       <div className="flex min-h-screen flex-col justify-center bg-[#FCF9F3] px-4 py-12 text-[#2D2020]">
         <div className="mx-auto w-full max-w-md border border-[#E7DED2] bg-[#FCF9F3] shadow-sm">
           <div className="border-b border-[#461D28] bg-[#31121B] px-6 py-6 text-[#F8EDDA]">
-            <div className="mb-3 inline-flex border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5">
+            <div className="mb-3">
               <Image
-                src="/images/jiv-fashion-logo.jpg"
+                src="/images/jiv-fashion-logo-light.png"
                 alt="Jiv Fashion"
-                width={180}
-                height={120}
+                width={220}
+                height={82}
                 unoptimized
                 className="h-11 w-auto object-contain"
               />
@@ -1215,21 +1215,23 @@ notify pgrst, 'reload schema';`;
       {/* Fixed Non-Scrolling Sticky Left Sidebar (Desktop) */}
       <aside className="hidden w-72 shrink-0 flex-col border-r border-[#461D28] bg-[#31121B] text-[#F8EDDA] lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
         <div className="shrink-0 border-b border-[#461D28] px-6 py-5">
-          <Link
-            href="/admin"
-            className="inline-flex border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5"
-          >
+          <Link href="/admin" className="inline-block">
             <Image
               src={
-                data?.settings.store_config?.store_profile?.logo_url?.trim() ||
-                "/images/jiv-fashion-logo.jpg"
+                !data?.settings.store_config?.store_profile?.logo_url?.trim() ||
+                data.settings.store_config.store_profile.logo_url.trim() ===
+                  "/images/jiv-fashion-logo.png" ||
+                data.settings.store_config.store_profile.logo_url.trim() ===
+                  "/images/jiv-fashion-logo.jpg"
+                  ? "/images/jiv-fashion-logo-light.png"
+                  : data.settings.store_config.store_profile.logo_url.trim()
               }
               alt={
                 data?.settings.store_config?.store_profile?.brand_name?.trim() ||
                 "JIV FASHION"
               }
-              width={180}
-              height={120}
+              width={220}
+              height={82}
               unoptimized
               className="h-11 w-auto object-contain"
             />
@@ -1586,7 +1588,10 @@ notify pgrst, 'reload schema';`;
                 />
               )}
               {activeSection === "account" && (
-                <AdminAccountActivitySection data={data} />
+                <AdminAccountActivitySection
+                  data={data}
+                  onRefresh={refresh}
+                />
               )}
             </>
           ) : null}

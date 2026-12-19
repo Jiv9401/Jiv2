@@ -51,17 +51,21 @@ export function ExchangeReturnPolicyView({
     : initialFreeShippingThresholdInr;
 
   const whatsappNumber =
+    policy.support_whatsapp?.trim() ||
     (config.loaded ? config.store_profile?.support_phone?.trim() : "") ||
-    policy.support_whatsapp ||
     (config.loaded ? config.whatsapp?.business_phone?.trim() : "") ||
     "+91 98200 11223";
   const resolvedSupportEmail =
+    policy.support_email?.trim() ||
     (config.loaded ? config.store_profile?.support_email?.trim() : "") ||
-    policy.support_email ||
     "concierge@jivfashion.in";
   const resolvedAddress =
     config.loaded && config.store_profile?.address_line?.trim()
       ? config.store_profile.address_line.trim()
+      : "";
+  const resolvedHours =
+    config.loaded && config.store_profile?.business_hours?.trim()
+      ? config.store_profile.business_hours.trim()
       : "";
 
   const whatsappHref = safeClientHref(
@@ -428,6 +432,11 @@ export function ExchangeReturnPolicyView({
               {resolvedAddress ? (
                 <p className="text-xs text-[#F3D3AD]/85">
                   Atelier Return Desk: {resolvedAddress}
+                  {resolvedHours ? ` · ${resolvedHours}` : ""}
+                </p>
+              ) : resolvedHours ? (
+                <p className="text-xs text-[#F3D3AD]/85">
+                  Concierge Hours: {resolvedHours}
                 </p>
               ) : null}
             </div>

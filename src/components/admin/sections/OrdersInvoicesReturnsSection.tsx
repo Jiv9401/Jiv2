@@ -1289,18 +1289,21 @@ export function AdminInvoicesQuotationsSection({
             <div className="mt-5 space-y-6 bg-[#FCF9F3] p-6 border border-[#E7DED2] print:mt-0 print:border-0 print:bg-white">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E7DED2] pb-4">
                 <div>
-                  <div className="mb-2 inline-flex border border-[#E7DED2] bg-[#F8F5EE] px-2.5 py-1">
+                  <div className="mb-2">
                     <Image
                       src={
-                        data.settings.store_config?.store_profile?.logo_url?.trim() ||
-                        "/images/jiv-fashion-logo.jpg"
+                        !data.settings.store_config?.store_profile?.logo_url?.trim() ||
+                        data.settings.store_config.store_profile.logo_url.trim() ===
+                          "/images/jiv-fashion-logo.jpg"
+                          ? "/images/jiv-fashion-logo.png"
+                          : data.settings.store_config.store_profile.logo_url.trim()
                       }
                       alt={
                         data.settings.store_config?.store_profile?.brand_name?.trim() ||
                         "JIV FASHION"
                       }
-                      width={140}
-                      height={93}
+                      width={180}
+                      height={67}
                       unoptimized
                       className="h-10 w-auto object-contain"
                     />

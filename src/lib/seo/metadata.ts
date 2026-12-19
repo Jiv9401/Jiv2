@@ -101,7 +101,7 @@ export function buildOrganizationJsonLd(settings: SiteSettings) {
         }
       : {}),
     logo: buildAbsoluteUrl(
-      profile?.logo_url?.trim() || "/images/jiv-fashion-logo.jpg"
+      profile?.logo_url?.trim() || "/images/jiv-fashion-logo.png"
     ),
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };

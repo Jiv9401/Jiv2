@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
@@ -81,6 +82,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${playfair.variable} ${jakarta.variable} h-full`}
     >
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)] font-sans">
+        <Script id="jiv-scroll-top-init" strategy="beforeInteractive">
+          {`try{if('scrollRestoration' in window.history&&!window.location.pathname.startsWith('/admin')){window.history.scrollRestoration='manual';if(!window.location.hash){window.scrollTo(0,0);}}}catch(e){}`}
+        </Script>
         <SmoothScrollProvider>
           <ThemeEngineProvider initialThemeId="default">
             <StorefrontConfigProvider>

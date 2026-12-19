@@ -279,7 +279,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     whatsapp: "https://wa.me/919820011223",
   },
   store_profile: {
-    logo_url: "/images/jiv-fashion-logo.jpg",
+    logo_url: "/images/jiv-fashion-logo.png",
     brand_name: "JIV FASHION",
     brand_tagline: "Modern Indian Heritage Luxury",
     brand_description:
@@ -615,7 +615,9 @@ export function mergeStoreConfigDefaults(
     store_profile: {
       logo_url:
         typeof config.store_profile?.logo_url === "string"
-          ? config.store_profile.logo_url
+          ? config.store_profile.logo_url === "/images/jiv-fashion-logo.jpg"
+            ? "/images/jiv-fashion-logo.png"
+            : config.store_profile.logo_url
           : base.store_profile.logo_url,
       brand_name:
         typeof config.store_profile?.brand_name === "string" &&

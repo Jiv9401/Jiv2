@@ -19,6 +19,7 @@ import {
   getProducts,
   getReturnRequests,
   getSiteSettings,
+  getStaffProfiles,
 } from "@/lib/data/store";
 import { requireRole } from "@/lib/supabase/auth";
 
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
       subscribers,
       blockedNumbers,
       activityLogs,
+      staffProfiles,
       dbHealth,
     ] = await Promise.all([
       getOrders(),
@@ -73,6 +75,7 @@ export async function GET(request: NextRequest) {
       getNewsletterSubscribers(),
       getBlockedNumbers(),
       getActivityLogs(),
+      getStaffProfiles(),
       checkDatabaseHealth(),
     ]);
 
@@ -92,6 +95,7 @@ export async function GET(request: NextRequest) {
       subscribers,
       blockedNumbers,
       activityLogs,
+      staffProfiles,
       dbHealth,
       mode: session.mode,
       user: {

@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { DEFAULT_STORE_CONFIG } from "@/data/seed";
 import { useSeasonalTheme } from "@/themes/ThemeEngineProvider";
 import type { SeasonalThemeId } from "@/themes/types";
@@ -171,6 +171,7 @@ export function StorefrontConfigProvider({
 }: {
   children: ReactNode;
 }) {
+  const router = useRouter();
   const { activeThemeId, setSeasonalTheme } = useSeasonalTheme();
   const [config, setConfig] =
     useState<LiveStorefrontConfig>(DEFAULT_LIVE_CONFIG);
@@ -180,6 +181,7 @@ export function StorefrontConfigProvider({
     getLocaleServerSnapshot
   );
   const activeThemeRef = useRef(activeThemeId);
+  const lastUpdatedAtRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     activeThemeRef.current = activeThemeId;
@@ -226,10 +228,23 @@ export function StorefrontConfigProvider({
       ) {
         void setSeasonalTheme(body.active_theme_id);
       }
+
+      if (
+        body.updated_at &&
+        lastUpdatedAtRef.current &&
+        body.updated_at !== lastUpdatedAtRef.current &&
+        typeof window !== "undefined" &&
+        !window.location.pathname.startsWith("/admin")
+      ) {
+        router.refresh();
+      }
+      if (body.updated_at) {
+        lastUpdatedAtRef.current = body.updated_at;
+      }
     } catch {
       // Keep current config if network fails
     }
-  }, [setSeasonalTheme]);
+  }, [router, setSeasonalTheme]);
 
   const handleRouteChange = useCallback(
     (path: string) => {

@@ -50,9 +50,17 @@ export function StorefrontFooter() {
   const [subscribeError, setSubscribeError] = useState<string | null>(null);
 
   const profile = config.store_profile;
-  const logoUrl = config.loaded
+  const rawLogo = config.loaded
     ? safeClientMediaSrc(profile?.logo_url, "")
-    : "/images/jiv-fashion-logo.jpg";
+    : "/images/jiv-fashion-logo-light.png";
+  const logoUrl =
+    !rawLogo ||
+    rawLogo === "/images/jiv-fashion-logo.png" ||
+    rawLogo === "/images/jiv-fashion-logo.jpg"
+      ? rawLogo
+        ? "/images/jiv-fashion-logo-light.png"
+        : ""
+      : rawLogo;
   const brandName =
     config.loaded && profile?.brand_name?.trim()
       ? profile.brand_name.trim()
@@ -168,16 +176,14 @@ export function StorefrontFooter() {
             <div>
               <Link href="/" className="inline-block">
                 {logoUrl ? (
-                  <span className="inline-flex items-center border border-[#F3D3AD]/35 bg-[#F8F5EE] px-3 py-1.5 shadow-xs">
-                    <Image
-                      src={logoUrl}
-                      alt={brandName}
-                      width={200}
-                      height={133}
-                      unoptimized
-                      className="h-12 w-auto object-contain sm:h-14"
-                    />
-                  </span>
+                  <Image
+                    src={logoUrl}
+                    alt={brandName}
+                    width={260}
+                    height={97}
+                    unoptimized
+                    className="h-12 w-auto object-contain sm:h-14"
+                  />
                 ) : (
                   <span className="font-serif text-2xl font-medium tracking-[0.18em] text-[#F8EDDA] sm:text-3xl sm:tracking-[0.22em]">
                     {brandName}

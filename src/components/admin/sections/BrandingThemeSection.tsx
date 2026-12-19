@@ -83,6 +83,20 @@ export function AdminBrandingThemeSection({
   }));
   const [syncPolicyAndWhatsapp, setSyncPolicyAndWhatsapp] = useState(true);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [syncedUpdatedAt, setSyncedUpdatedAt] = useState(settings.updated_at);
+
+  if (syncedUpdatedAt !== settings.updated_at) {
+    setSyncedUpdatedAt(settings.updated_at);
+    setTopBarText(settings.announcement_text ?? "");
+    setSocial({ ...settings.store_config.footer_social });
+    setLanguages({
+      default_lang: settings.store_config.languages.default_lang,
+      enabled_languages: [...settings.store_config.languages.enabled_languages],
+      show_switcher: settings.store_config.languages.show_switcher,
+    });
+    setSeo({ ...settings.store_config.seo });
+    setStoreProfile({ ...settings.store_config.store_profile });
+  }
 
   async function handleLogoUpload(file: File) {
     setUploadingLogo(true);
@@ -454,16 +468,18 @@ export function AdminBrandingThemeSection({
 
           <div className="flex flex-col gap-4 border border-[#E7DED2] bg-[#FCF9F3] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-4">
-              <div className="flex h-16 w-28 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#F8F5EE] p-1.5">
+              <div className="flex h-16 w-36 shrink-0 items-center justify-center border border-[#E7DED2] bg-white p-1.5">
                 {storeProfile.logo_url?.trim() ? (
                   <Image
                     src={safeClientMediaSrc(
-                      storeProfile.logo_url,
-                      "/images/jiv-fashion-logo.jpg"
+                      storeProfile.logo_url === "/images/jiv-fashion-logo.jpg"
+                        ? "/images/jiv-fashion-logo.png"
+                        : storeProfile.logo_url,
+                      "/images/jiv-fashion-logo.png"
                     )}
                     alt={storeProfile.brand_name || "Jiv Fashion"}
-                    width={160}
-                    height={106}
+                    width={180}
+                    height={67}
                     unoptimized
                     className="h-full w-auto object-contain"
                   />
@@ -489,7 +505,7 @@ export function AdminBrandingThemeSection({
                       logo_url: e.target.value,
                     }))
                   }
-                  placeholder="/images/jiv-fashion-logo.jpg"
+                  placeholder="/images/jiv-fashion-logo.png"
                   className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 font-mono text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
                 />
               </div>

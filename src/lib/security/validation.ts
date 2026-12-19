@@ -835,9 +835,9 @@ const ExchangePolicyPatchSchema = z
       )
       .max(12)
       .optional(),
-    support_email: emailSchema.optional(),
-    support_whatsapp: safeText(6, 30).optional(),
-    last_updated_label: safeText(1, 60).optional(),
+    support_email: z.union([z.literal(""), emailSchema]).optional(),
+    support_whatsapp: safeText(0, 40).optional(),
+    last_updated_label: safeText(0, 60).optional(),
   })
   .strict();
 

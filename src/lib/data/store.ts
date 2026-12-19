@@ -48,6 +48,7 @@ import type {
   NewsletterSubscriber,
   Order,
   Product,
+  Profile,
   ReturnExchangeRequest,
   Review,
   SiteSettings,
@@ -791,6 +792,20 @@ export async function getActivityLogs(): Promise<AdminActivityLog[]> {
     .order("created_at", { ascending: false })
     .limit(200);
   return (data as AdminActivityLog[] | null) ?? [];
+}
+
+export async function getStaffProfiles(): Promise<Profile[]> {
+  if (!isSupabaseConfigured()) {
+    return [];
+  }
+  const admin = createSupabaseAdminClient();
+  if (!admin) return [];
+  const { data } = await admin
+    .from("profiles")
+    .select("*")
+    .in("role", ["admin", "accountant", "merchandiser"])
+    .order("created_at", { ascending: true });
+  return (data as Profile[] | null) ?? [];
 }
 
 export async function recordAdminActivity(input: {
