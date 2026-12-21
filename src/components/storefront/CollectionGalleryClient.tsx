@@ -909,6 +909,22 @@ export function CollectionGalleryClient({
               </nav>
             ) : null}
           </>
+        ) : activeProducts.length === 0 ? (
+          <div className="mt-10 flex flex-col items-center justify-center gap-4 border border-[#E7DED2] bg-white px-6 py-16 text-center">
+            <p className="font-serif text-3xl font-semibold text-[#2D2020]">
+              New Sarees Arriving Soon in {title}
+            </p>
+            <p className="max-w-md text-xs leading-relaxed text-[#695B53]">
+              We are curating fresh handloom drapes for this category. Browse
+              all available sarees across our live atelier archive below.
+            </p>
+            <Link
+              href="/collections"
+              className="inline-flex min-h-11 items-center justify-center border border-[#461D28] bg-[#461D28] px-6 py-2.5 text-xs font-bold tracking-[0.16em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B]"
+            >
+              Explore All Sarees
+            </Link>
+          </div>
         ) : (
           <div className="mt-10 flex flex-col items-center justify-center gap-4 border border-[#E7DED2] bg-white px-6 py-16 text-center">
             <p className="font-serif text-3xl font-semibold text-[#2D2020]">

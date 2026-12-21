@@ -174,7 +174,8 @@ export async function POST(request: NextRequest) {
       const resolvedCol = await resolveOrSeedSupabaseCollectionId(
         admin,
         rawCollectionId,
-        body.collection_slug
+        body.collection_slug,
+        body.collection_name
       );
 
       if (resolvedCol.errorMessage) {
@@ -231,7 +232,7 @@ export async function POST(request: NextRequest) {
           weave_origin:
             body.weave_origin && body.weave_origin.trim()
               ? body.weave_origin.trim()
-              : "Varanasi, India",
+              : "",
           zari_grade:
             body.zari_grade && body.zari_grade.trim()
               ? body.zari_grade.trim()
@@ -384,7 +385,7 @@ export async function POST(request: NextRequest) {
       weave_origin:
         body.weave_origin && body.weave_origin.trim()
           ? body.weave_origin.trim()
-          : "Varanasi, India",
+          : "",
       zari_grade:
         body.zari_grade && body.zari_grade.trim()
           ? body.zari_grade.trim()

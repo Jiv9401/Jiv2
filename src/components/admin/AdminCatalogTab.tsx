@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import { SEED_COLLECTIONS } from "@/data/seed";
-import type { Product, ProductVariant } from "@/types/database";
+import type { Collection, Product, ProductVariant } from "@/types/database";
 import { safeClientMediaSrc } from "@/lib/security/client-url";
 import { notifyStorefrontUpdated } from "@/components/storefront/StorefrontConfigProvider";
 import { formatINR } from "@/lib/utils";
@@ -37,8 +37,7 @@ interface VariantDraft {
   cogs_inr: number;
   compare_at_price_inr: number | null;
   stock_qty: number;
-  primary_image: string;
-  secondary_image: string;
+  images: [string, string, string, string];
   preview_video_url: string;
   is_default: boolean;
 }
@@ -148,11 +147,32 @@ function createEmptyVariant(index: number): VariantDraft {
     cogs_inr: 14500,
     compare_at_price_inr: null,
     stock_qty: 5,
-    primary_image: "",
-    secondary_image: "",
+    images: ["", "", "", ""],
     preview_video_url: "",
     is_default: index === 0,
   };
+}
+
+function extractVariantFourImages(
+  variant: ProductVariant
+): [string, string, string, string] {
+  const unique = Array.from(
+    new Set(
+      [
+        variant.primary_image,
+        variant.secondary_image,
+        ...(variant.detail_images ?? []),
+      ]
+        .map((u) => (typeof u === "string" ? u.trim() : ""))
+        .filter(Boolean)
+    )
+  ).slice(0, 4);
+  return [
+    unique[0] ?? "",
+    unique[1] ?? "",
+    unique[2] ?? "",
+    unique[3] ?? "",
+  ];
 }
 
 function productToDraft(
@@ -167,7 +187,7 @@ function productToDraft(
       description: "",
       collection_id: defaultCollectionId,
       fabric: "100% Pure Katan Mulberry Silk",
-      weave_origin: "Varanasi, Uttar Pradesh",
+      weave_origin: "",
       zari_grade: "2G Pure Silver-Dipped Antique Zari",
       length_meters: 5.5,
       blouse_included: true,
@@ -217,8 +237,7 @@ function productToDraft(
             cogs_inr: v.cogs_inr ?? Math.round(v.price_inr * 0.52),
             compare_at_price_inr: v.compare_at_price_inr,
             stock_qty: v.stock_qty,
-            primary_image: v.primary_image,
-            secondary_image: v.secondary_image,
+            images: extractVariantFourImages(v),
             preview_video_url: v.preview_video_url ?? "",
             is_default: v.is_default,
           }))
@@ -245,6 +264,10 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   const [newColName, setNewColName] = useState("");
   const [newColSubtitle, setNewColSubtitle] = useState("");
   const [creatingCol, setCreatingCol] = useState(false);
+  const [deletingColId, setDeletingColId] = useState<string | null>(null);
+  const [inlineColOpen, setInlineColOpen] = useState(false);
+  const [inlineColName, setInlineColName] = useState("");
+  const [creatingInlineCol, setCreatingInlineCol] = useState(false);
   const [catalogFeedback, setCatalogFeedback] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
@@ -398,10 +421,31 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     }
   }
 
-  const availableCollections = useMemo(
-    () => (data.collections.length > 0 ? data.collections : SEED_COLLECTIONS),
-    [data.collections]
-  );
+  const availableCollections = useMemo<Collection[]>(() => {
+    const base =
+      data.collections.length > 0 ? [...data.collections] : [...SEED_COLLECTIONS];
+    const seenSlugs = new Set(base.map((c) => c.slug.toLowerCase()));
+
+    for (const poster of data.settings.store_config.popular_categories ?? []) {
+      const match = poster.href?.trim().match(/^\/collections\/([a-zA-Z0-9_-]+)/);
+      const slug = match?.[1]?.toLowerCase();
+      if (!slug || seenSlugs.has(slug)) continue;
+      seenSlugs.add(slug);
+      base.push({
+        id: `col-${slug}`,
+        slug,
+        name: poster.title || slug,
+        subtitle: poster.subtitle || "",
+        description: "",
+        hero_image: poster.imageUrl || "",
+        display_order: base.length + 1,
+        is_featured: true,
+        created_at: new Date().toISOString(),
+      });
+    }
+
+    return base;
+  }, [data.collections, data.settings.store_config.popular_categories]);
 
   function openNewModal() {
     const defaultCol = availableCollections[0]?.id ?? "col-bridal";
@@ -475,6 +519,94 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     }
   }
 
+  async function handleDeleteCollection(col: Collection) {
+    const fallbackTarget = data.collections.find((c) => c.id !== col.id);
+    const assignedCount = data.products.filter(
+      (p) => p.collection_id === col.id
+    ).length;
+    if (
+      assignedCount > 0 &&
+      !window.confirm(
+        `"${col.name}" currently has ${assignedCount} saree(s). ${
+          fallbackTarget
+            ? `Remove this category and move those sarees into "${fallbackTarget.name}"?`
+            : "This category cannot be removed until you create another category to hold its sarees."
+        }`
+      )
+    ) {
+      return;
+    }
+    if (assignedCount > 0 && !fallbackTarget) {
+      setCatalogError(
+        `Create another category before removing "${col.name}" (${assignedCount} sarees assigned).`
+      );
+      return;
+    }
+
+    setDeletingColId(col.id);
+    setCatalogError(null);
+    setCatalogFeedback(null);
+    try {
+      const qs =
+        assignedCount > 0 && fallbackTarget
+          ? `?reassignTo=${encodeURIComponent(fallbackTarget.id)}`
+          : "";
+      const res = await fetch(`/api/admin/collections/${col.id}${qs}`, {
+        method: "DELETE",
+      });
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(body?.error ?? "Failed to remove collection.");
+      }
+      setCatalogFeedback(`Removed category "${col.name}".`);
+      notifyStorefrontUpdated("catalog");
+      await onRefresh();
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "Failed to remove collection."
+      );
+    } finally {
+      setDeletingColId(null);
+    }
+  }
+
+  async function handleCreateInlineCollection() {
+    const name = inlineColName.trim();
+    if (!name) return;
+    setCreatingInlineCol(true);
+    setModalError(null);
+    try {
+      const res = await fetch("/api/admin/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        collection?: Collection;
+        error?: string;
+      } | null;
+      if (!res.ok || !body?.collection) {
+        throw new Error(body?.error ?? "Failed to create category.");
+      }
+      const createdCol = body.collection;
+      setDraft((prev) =>
+        prev ? { ...prev, collection_id: createdCol.id } : prev
+      );
+      setInlineColName("");
+      setInlineColOpen(false);
+      notifyStorefrontUpdated("catalog");
+      await onRefresh();
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : "Failed to create category."
+      );
+    } finally {
+      setCreatingInlineCol(false);
+    }
+  }
+
   function openEditModal(product: Product) {
     const defaultCol = availableCollections[0]?.id ?? "col-bridal";
     setDraft(productToDraft(product, defaultCol));
@@ -482,49 +614,123 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     setModalOpen(true);
   }
 
-  async function handleUploadVariantMedia(
+  async function uploadMediaAsset(folder: string, file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("folder", folder);
+
+    const res = await fetch("/api/admin/media", {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      throw new Error(body?.error ?? "Upload failed");
+    }
+    const uploaded = (await res.json()) as { url: string };
+    return uploaded.url;
+  }
+
+  async function handleUploadVariantImageSlot(
     variantIndex: number,
-    field: "primary_image" | "secondary_image" | "preview_video_url",
+    slotIndex: number,
     file: File
   ) {
-    const uploadKey = `${variantIndex}:${field}`;
+    const uploadKey = `${variantIndex}:img:${slotIndex}`;
     setUploadingField(uploadKey);
     setModalError(null);
 
     try {
-      const folder =
-        field === "preview_video_url"
-          ? "videos"
-          : field === "secondary_image"
-            ? "macros"
-            : "drapes";
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", folder);
-
-      const res = await fetch("/api/admin/media", {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(body?.error ?? "Upload failed");
-      }
-      const uploaded = (await res.json()) as { url: string };
+      const url = await uploadMediaAsset(
+        slotIndex === 0 ? "drapes" : "macros",
+        file
+      );
       setDraft((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
-          variants: prev.variants.map((v, i) =>
-            i === variantIndex ? { ...v, [field]: uploaded.url } : v
-          ),
+          variants: prev.variants.map((v, i) => {
+            if (i !== variantIndex) return v;
+            const nextImages: [string, string, string, string] = [...v.images];
+            nextImages[slotIndex] = url;
+            return { ...v, images: nextImages };
+          }),
         };
       });
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : "Media upload failed"
+      );
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function handleUploadMultipleVariantImages(
+    variantIndex: number,
+    files: FileList
+  ) {
+    const selected = Array.from(files).slice(0, 4);
+    if (selected.length === 0) return;
+
+    setUploadingField(`${variantIndex}:multi`);
+    setModalError(null);
+
+    try {
+      const uploadedUrls: string[] = [];
+      for (let i = 0; i < selected.length; i += 1) {
+        const url = await uploadMediaAsset(i === 0 ? "drapes" : "macros", selected[i]);
+        uploadedUrls.push(url);
+      }
+
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          variants: prev.variants.map((v, i) => {
+            if (i !== variantIndex) return v;
+            const nextImages: [string, string, string, string] = [...v.images];
+            let cursor = 0;
+            for (const url of uploadedUrls) {
+              const emptyIdx = nextImages.findIndex((existing) => !existing.trim());
+              const targetIdx = emptyIdx !== -1 ? emptyIdx : Math.min(3, cursor);
+              nextImages[targetIdx] = url;
+              cursor += 1;
+            }
+            return { ...v, images: nextImages };
+          }),
+        };
+      });
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : "Batch photo upload failed"
+      );
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function handleUploadVariantVideo(variantIndex: number, file: File) {
+    const uploadKey = `${variantIndex}:preview_video_url`;
+    setUploadingField(uploadKey);
+    setModalError(null);
+
+    try {
+      const url = await uploadMediaAsset("videos", file);
+      setDraft((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          variants: prev.variants.map((v, i) =>
+            i === variantIndex ? { ...v, preview_video_url: url } : v
+          ),
+        };
+      });
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : "Video upload failed"
       );
     } finally {
       setUploadingField(null);
@@ -553,12 +759,20 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
         slug: draft.slug.trim() || slugifyTitle(draft.title),
         collection_slug: selectedCol?.slug,
         collection_name: selectedCol?.name,
-        variants: draft.variants.map((v, idx) => ({
-          ...v,
-          is_default: idx === 0 ? true : v.is_default,
-          preview_video_url: v.preview_video_url.trim() || null,
-          detail_images: [v.primary_image, v.secondary_image].filter(Boolean),
-        })),
+        variants: draft.variants.map((v, idx) => {
+          const { images: draftImages, ...restVariant } = v;
+          const uniqueImages = Array.from(
+            new Set(draftImages.map((u) => u.trim()).filter(Boolean))
+          ).slice(0, 4);
+          return {
+            ...restVariant,
+            is_default: idx === 0 ? true : v.is_default,
+            primary_image: uniqueImages[0] ?? "",
+            secondary_image: uniqueImages[1] ?? uniqueImages[0] ?? "",
+            detail_images: uniqueImages.slice(2),
+            preview_video_url: v.preview_video_url.trim() || null,
+          };
+        }),
       };
 
       const isEdit = Boolean(draft.id);
@@ -734,7 +948,11 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
             className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 border border-[#E7DED2] bg-white px-4 py-2 text-xs font-semibold tracking-[0.1em] text-[#461D28] uppercase transition-colors hover:border-[#461D28] hover:bg-[#F3EADD]"
           >
             <Plus className="h-3.5 w-3.5 text-[#874E2B]" aria-hidden="true" />
-            <span>{showNewColForm ? "Close Collection" : "New Collection"}</span>
+            <span>
+              {showNewColForm
+                ? "Close Categories"
+                : `Manage Categories (${data.collections.length})`}
+            </span>
           </button>
 
           <button
@@ -777,14 +995,14 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
       ) : null}
 
       {showNewColForm ? (
-        <Card className="border-[#E7DED2] bg-white p-4 sm:p-5">
+        <Card className="space-y-4 border-[#E7DED2] bg-white p-4 sm:p-5">
           <form
             onSubmit={handleCreateCollection}
             className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end"
           >
             <div className="sm:col-span-5">
               <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                Collection Name
+                Add New Category / Collection Name
               </label>
               <input
                 type="text"
@@ -815,10 +1033,50 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                 disabled={creatingCol}
                 className="min-h-10 w-full cursor-pointer bg-[#461D28] px-4 py-2 text-xs font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B] disabled:opacity-50"
               >
-                {creatingCol ? "Saving..." : "Create"}
+                {creatingCol ? "Saving..." : "Add Category"}
               </button>
             </div>
           </form>
+
+          {data.collections.length > 0 ? (
+            <div className="border-t border-[#E7DED2] pt-3">
+              <p className="mb-2 text-[10px] font-bold tracking-[0.16em] text-[#695B53] uppercase">
+                Existing Store Categories ({data.collections.length})
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {data.collections.map((col) => {
+                  const count = data.products.filter(
+                    (p) => p.collection_id === col.id
+                  ).length;
+                  return (
+                    <div
+                      key={col.id}
+                      className="flex items-center justify-between gap-2 border border-[#E7DED2] bg-[#FCF9F3] px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#461D28]">
+                          {col.name}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-[#695B53]">
+                          /collections/{col.slug} · {count} saree
+                          {count === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={deletingColId === col.id}
+                        onClick={() => void handleDeleteCollection(col)}
+                        aria-label={`Remove category ${col.name}`}
+                        className="inline-flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center border border-[#E7DED2] bg-white text-[#8C4A30] hover:border-[#8C4A30] disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 
@@ -979,7 +1237,9 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                     <p className="font-medium text-[#2D2020]">
                       {product.fabric}
                     </p>
-                    <p>{product.weave_origin}</p>
+                    {product.weave_origin?.trim() ? (
+                      <p>{product.weave_origin}</p>
+                    ) : null}
                     <p className="mt-1 font-mono text-[11px] text-[#874E2B]">
                       HSN {product.hsn_code} · GST {product.gst_rate_percent}%
                     </p>
@@ -1227,9 +1487,18 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                    Collection
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                      Category / Collection
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setInlineColOpen((prev) => !prev)}
+                      className="text-[10px] font-bold tracking-[0.12em] text-[#874E2B] uppercase hover:text-[#461D28] cursor-pointer"
+                    >
+                      {inlineColOpen ? "Cancel" : "+ Quick Add Category"}
+                    </button>
+                  </div>
                   <select
                     value={draft.collection_id}
                     onChange={(e) =>
@@ -1245,10 +1514,25 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                       </option>
                     ))}
                   </select>
-                  {data.collections.length === 0 ? (
-                    <p className="mt-1 text-[10px] text-[#874E2B]">
-                      Selected preset collection will be auto-created in Supabase when you save.
-                    </p>
+                  {inlineColOpen ? (
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={inlineColName}
+                        onChange={(e) => setInlineColName(e.target.value)}
+                        placeholder="New category name (e.g. Patola Silk)"
+                        className="min-h-9 flex-1 border border-[#E7DED2] bg-white px-2.5 text-xs focus:border-[#461D28] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={creatingInlineCol || !inlineColName.trim()}
+                        onClick={() => void handleCreateInlineCollection()}
+                        className="min-h-9 cursor-pointer bg-[#461D28] px-3 text-[10px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B] disabled:opacity-50"
+                      >
+                        {creatingInlineCol ? "..." : "Create & Select"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
 
@@ -1263,23 +1547,6 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                     onChange={(e) =>
                       setDraft((prev) =>
                         prev ? { ...prev, fabric: e.target.value } : prev
-                      )
-                    }
-                    className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm focus:border-[#461D28] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                    Weave Origin
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={140}
-                    value={draft.weave_origin}
-                    onChange={(e) =>
-                      setDraft((prev) =>
-                        prev ? { ...prev, weave_origin: e.target.value } : prev
                       )
                     }
                     className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm focus:border-[#461D28] focus:outline-none"
@@ -1693,104 +1960,221 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                       </div>
                     </div>
 
-                    {/* Media Inputs + Integrated /api/admin/media Uploader */}
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-                      {(
-                        [
-                          {
-                            field: "primary_image",
-                            label: "Primary Drape Image",
-                            accept: "image/*",
-                          },
-                          {
-                            field: "secondary_image",
-                            label: "Secondary / Macro Image",
-                            accept: "image/*",
-                          },
-                          {
-                            field: "preview_video_url",
-                            label: "Drape Video (Optional)",
-                            accept: "video/*",
-                          },
-                        ] as const
-                      ).map((mediaSpec) => {
-                        const uploadKey = `${idx}:${mediaSpec.field}`;
-                        const isUploading = uploadingField === uploadKey;
-                        const currentUrl = variant[mediaSpec.field];
-
-                        return (
-                          <div
-                            key={mediaSpec.field}
-                            className="space-y-2 border border-[#E7DED2] bg-[#FCF9F3] p-2.5"
-                          >
-                            <label className="block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                              {mediaSpec.label}
-                            </label>
-                            <input
-                              type="text"
-                              maxLength={2048}
-                              value={currentUrl}
-                              onChange={(e) =>
-                                setDraft((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        variants: prev.variants.map((v, i) =>
-                                          i === idx
-                                            ? {
-                                                ...v,
-                                                [mediaSpec.field]:
-                                                  e.target.value,
-                                              }
-                                            : v
-                                        ),
-                                      }
-                                    : prev
-                                )
+                    {/* 4 Photos per Saree Colour + Optional Video */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold tracking-[0.14em] text-[#461D28] uppercase">
+                          Colour Photos (Upload up to 4 images for{" "}
+                          {variant.color_name || `Shade ${idx + 1}`})
+                        </p>
+                        <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 border border-[#461D28] bg-[#461D28] px-3 text-[10px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B]">
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {uploadingField === `${idx}:multi`
+                              ? "Uploading Photos..."
+                              : "Upload Up To 4 Photos"}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="sr-only"
+                            onChange={(e) => {
+                              if (e.target.files && e.target.files.length > 0) {
+                                void handleUploadMultipleVariantImages(
+                                  idx,
+                                  e.target.files
+                                );
+                                e.target.value = "";
                               }
-                              placeholder="https://... or upload file"
-                              className="min-h-10 w-full border border-[#E7DED2] bg-white px-2.5 text-xs focus:border-[#461D28] focus:outline-none"
-                            />
-                            <div className="flex items-center justify-between gap-2">
-                              <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 border border-[#874E2B] bg-[#F3EADD] px-3 text-[10px] font-bold tracking-[0.12em] text-[#461D28] uppercase hover:bg-[#E7DED2]">
-                                <Upload
-                                  className="h-3.5 w-3.5"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {isUploading ? "Uploading..." : "Upload File"}
-                                </span>
-                                <input
-                                  type="file"
-                                  accept={mediaSpec.accept}
-                                  className="sr-only"
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) {
-                                      void handleUploadVariantMedia(
-                                        idx,
-                                        mediaSpec.field,
-                                        file
-                                      );
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {(
+                          [
+                            "Photo 1 · Front Drape",
+                            "Photo 2 · Pallu & Pleats",
+                            "Photo 3 · Border / Zari",
+                            "Photo 4 · Full / Detail",
+                          ] as const
+                        ).map((slotLabel, slotIdx) => {
+                          const uploadKey = `${idx}:img:${slotIdx}`;
+                          const isUploading = uploadingField === uploadKey;
+                          const currentUrl = variant.images[slotIdx] ?? "";
+                          const safePreview = safeClientMediaSrc(currentUrl, "");
+
+                          return (
+                            <div
+                              key={slotLabel}
+                              className="space-y-2 border border-[#E7DED2] bg-[#FCF9F3] p-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <label className="block text-[10px] font-semibold tracking-[0.12em] text-[#695B53] uppercase">
+                                  {slotLabel}
+                                </label>
+                                {currentUrl ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Clear ${slotLabel}`}
+                                    onClick={() =>
+                                      setDraft((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              variants: prev.variants.map(
+                                                (v, i) => {
+                                                  if (i !== idx) return v;
+                                                  const nextImages: [
+                                                    string,
+                                                    string,
+                                                    string,
+                                                    string,
+                                                  ] = [...v.images];
+                                                  nextImages[slotIdx] = "";
+                                                  return {
+                                                    ...v,
+                                                    images: nextImages,
+                                                  };
+                                                }
+                                              ),
+                                            }
+                                          : prev
+                                      )
                                     }
-                                  }}
-                                />
-                              </label>
-                              {safeClientMediaSrc(currentUrl, "") &&
-                              mediaSpec.field !== "preview_video_url" ? (
-                                <Image
-                                  src={safeClientMediaSrc(currentUrl, "")}
-                                  alt={`${variant.color_name} ${mediaSpec.label}`}
-                                  width={40}
-                                  height={40}
-                                  unoptimized
-                                  className="h-10 w-10 border border-[#E7DED2] object-cover"
-                                />
-                              ) : null}
+                                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-[#8C4A30] hover:bg-[#F3EADD]"
+                                  >
+                                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                ) : null}
+                              </div>
+
+                              <input
+                                type="text"
+                                maxLength={2048}
+                                value={currentUrl}
+                                onChange={(e) =>
+                                  setDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          variants: prev.variants.map((v, i) => {
+                                            if (i !== idx) return v;
+                                            const nextImages: [
+                                              string,
+                                              string,
+                                              string,
+                                              string,
+                                            ] = [...v.images];
+                                            nextImages[slotIdx] = e.target.value;
+                                            return { ...v, images: nextImages };
+                                          }),
+                                        }
+                                      : prev
+                                  )
+                                }
+                                placeholder="https://... or upload"
+                                className="min-h-9 w-full border border-[#E7DED2] bg-white px-2 text-xs focus:border-[#461D28] focus:outline-none"
+                              />
+
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="inline-flex min-h-9 cursor-pointer items-center gap-1 border border-[#874E2B] bg-[#F3EADD] px-2.5 text-[10px] font-bold tracking-[0.1em] text-[#461D28] uppercase hover:bg-[#E7DED2]">
+                                  <Upload
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {isUploading ? "Uploading..." : "Upload"}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="sr-only"
+                                    onChange={(e) => {
+                                      const file = e.target.files?.[0];
+                                      if (file) {
+                                        void handleUploadVariantImageSlot(
+                                          idx,
+                                          slotIdx,
+                                          file
+                                        );
+                                        e.target.value = "";
+                                      }
+                                    }}
+                                  />
+                                </label>
+                                {safePreview ? (
+                                  <Image
+                                    src={safePreview}
+                                    alt={`${variant.color_name} ${slotLabel}`}
+                                    width={40}
+                                    height={48}
+                                    unoptimized
+                                    className="h-12 w-10 border border-[#E7DED2] object-cover object-top"
+                                  />
+                                ) : null}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
+
+                      <div className="space-y-2 border border-[#E7DED2] bg-[#FCF9F3] p-2.5">
+                        <label className="block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                          Drape Video (Optional)
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={2048}
+                            value={variant.preview_video_url}
+                            onChange={(e) =>
+                              setDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      variants: prev.variants.map((v, i) =>
+                                        i === idx
+                                          ? {
+                                              ...v,
+                                              preview_video_url: e.target.value,
+                                            }
+                                          : v
+                                      ),
+                                    }
+                                  : prev
+                              )
+                            }
+                            placeholder="https://... or upload MP4/WebM drape video"
+                            className="min-h-9 min-w-[200px] flex-1 border border-[#E7DED2] bg-white px-2.5 text-xs focus:border-[#461D28] focus:outline-none"
+                          />
+                          <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 border border-[#874E2B] bg-[#F3EADD] px-3 text-[10px] font-bold tracking-[0.12em] text-[#461D28] uppercase hover:bg-[#E7DED2]">
+                            <Upload
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {uploadingField === `${idx}:preview_video_url`
+                                ? "Uploading..."
+                                : "Upload Video"}
+                            </span>
+                            <input
+                              type="file"
+                              accept="video/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  void handleUploadVariantVideo(idx, file);
+                                  e.target.value = "";
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))}

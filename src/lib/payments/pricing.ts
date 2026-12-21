@@ -56,7 +56,7 @@ export interface OrderTotalsBreakdown {
   shippingState: string;
 }
 
-const STANDARD_SHIPPING_FEE_INR = 350;
+const STANDARD_SHIPPING_FEE_INR = 0;
 
 export function isIntrastateMaharashtra(shippingState: string): boolean {
   const normalized = shippingState.trim().toLowerCase();
@@ -286,10 +286,7 @@ export async function calculateOrderTotals(
   }
 
   const afterDiscountInr = Math.max(0, merchandiseTotalInr - discountInr);
-  const shippingFeeInr =
-    afterDiscountInr >= settings.free_shipping_threshold_inr
-      ? 0
-      : STANDARD_SHIPPING_FEE_INR;
+  const shippingFeeInr = STANDARD_SHIPPING_FEE_INR;
   const totalInr = afterDiscountInr + shippingFeeInr;
 
   // Inclusive Indian GST back-calculation: tax = total * rate / (100 + rate)

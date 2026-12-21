@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import type {
+  Collection,
   ExchangeReturnPolicy,
   HomeSectionConfig,
   MenuLinkItem,
@@ -70,6 +71,11 @@ export function AdminHomeBuilderSection({
 
   const [saving, setSaving] = useState(false);
   const [seedingShowcase, setSeedingShowcase] = useState(false);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [removingCategoryId, setRemovingCategoryId] = useState<string | null>(null);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategorySubtitle, setNewCategorySubtitle] = useState("");
+  const [addPosterToo, setAddPosterToo] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,6 +155,25 @@ export function AdminHomeBuilderSection({
 
   if (syncedUpdatedAt !== settings.updated_at) {
     setSyncedUpdatedAt(settings.updated_at);
+    setHomeSections(
+      [...settings.store_config.home_sections]
+        .sort((a, b) => a.order - b.order)
+        .map((s, idx) => ({ ...s, order: idx + 1 }))
+    );
+    setShowcaseConfig({
+      eyebrow:
+        settings.store_config.home_showcase?.eyebrow ??
+        "Loom Archive Selection",
+      title:
+        settings.store_config.home_showcase?.title ??
+        "Signature Handloom Sarees",
+      max_items: settings.store_config.home_showcase?.max_items ?? 25,
+    });
+    setCategoryPosters(
+      [...(settings.store_config.popular_categories ?? [])]
+        .sort((a, b) => a.order - b.order)
+        .map((p, idx) => ({ ...p, order: idx + 1 }))
+    );
     setPolicy(structuredClone(settings.exchange_policy));
     setPolicyAddress(settings.store_config.store_profile?.address_line ?? "");
     setPolicyCityState(settings.store_config.store_profile?.city_state ?? "");
@@ -420,19 +445,48 @@ export function AdminHomeBuilderSection({
   async function handleSavePosters(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const cleanedPosters = categoryPosters
-      .map((poster, idx) => ({
-        id: poster.id.trim() || `cat-poster-${idx + 1}`,
-        title: poster.title.trim(),
-        subtitle: poster.subtitle.trim(),
-        href: poster.href.trim() || "/collections",
-        imageUrl: poster.imageUrl.trim(),
-        frameTint: /^#[0-9A-Fa-f]{6}$/.test(poster.frameTint.trim())
-          ? poster.frameTint.trim()
-          : "#F3EADD",
-        enabled: Boolean(poster.enabled),
-        order: idx + 1,
-      }))
+      .map((poster, idx) => {
+        const rawHref = poster.href.trim() || "/collections";
+        const slugMatch = rawHref.match(/^\/collections\/([a-zA-Z0-9_-]+)/);
+        const normalizedHref = slugMatch
+          ? `/collections/${slugMatch[1].toLowerCase()}`
+          : rawHref;
+
+        return {
+          id: poster.id.trim() || `cat-poster-${idx + 1}`,
+          title: poster.title.trim(),
+          subtitle: poster.subtitle.trim(),
+          href: normalizedHref,
+          imageUrl: poster.imageUrl.trim(),
+          frameTint: /^#[0-9A-Fa-f]{6}$/.test(poster.frameTint.trim())
+            ? poster.frameTint.trim()
+            : "#F3EADD",
+          enabled: Boolean(poster.enabled),
+          order: idx + 1,
+        };
+      })
       .filter((poster) => poster.title.length > 0 && poster.imageUrl.length > 0);
+
+    // Ensure every poster linked to /collections/<slug> exists as a real category in Supabase
+    // so the link never 404s and Admin can insert sarees into it immediately.
+    const knownSlugs = new Set(collections.map((c) => c.slug.toLowerCase()));
+    for (const poster of cleanedPosters) {
+      const m = poster.href.match(/^\/collections\/([a-z0-9_-]+)$/);
+      const targetSlug = m?.[1];
+      if (!targetSlug || knownSlugs.has(targetSlug)) continue;
+      knownSlugs.add(targetSlug);
+      await fetch("/api/admin/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: poster.title,
+          slug: targetSlug,
+          subtitle: poster.subtitle,
+          hero_image: poster.imageUrl,
+          is_featured: true,
+        }),
+      }).catch(() => null);
+    }
 
     await patchSettings(
       {
@@ -440,8 +494,143 @@ export function AdminHomeBuilderSection({
           popular_categories: cleanedPosters,
         },
       },
-      "Popular Category Posters saved live to the Home page."
+      "Popular Category Posters saved and synced with Store Categories."
     );
+  }
+
+  async function handleQuickAddCategory(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const trimmedName = newCategoryName.trim();
+    if (!trimmedName) return;
+
+    setAddingCategory(true);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          subtitle: newCategorySubtitle.trim(),
+          is_featured: true,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        collection?: Collection;
+        error?: string;
+      } | null;
+      if (!res.ok || !body?.collection) {
+        throw new Error(body?.error ?? "Failed to add category.");
+      }
+
+      const created = body.collection;
+      if (addPosterToo) {
+        const nextPosters: PopularCategoryPosterConfig[] = [
+          ...categoryPosters,
+          {
+            id: `cat-poster-${created.slug}`,
+            title: created.name,
+            subtitle: created.subtitle || "Curated Handloom",
+            href: `/collections/${created.slug}`,
+            imageUrl:
+              created.hero_image ||
+              "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=900&q=85",
+            frameTint: "#F3EADD",
+            enabled: true,
+            order: categoryPosters.length + 1,
+          },
+        ];
+        setCategoryPosters(nextPosters);
+        await patchSettings(
+          {
+            store_config: {
+              popular_categories: nextPosters,
+            },
+          },
+          `Added category "${created.name}" to Storefront & Home Category Posters.`
+        );
+      } else {
+        setFeedback(
+          `Added category "${created.name}" (/collections/${created.slug}). You can now assign sarees to it in Products.`
+        );
+        notifyStorefrontUpdated("catalog");
+        await Promise.all([onRefresh(), refreshConfig()]);
+      }
+
+      setNewCategoryName("");
+      setNewCategorySubtitle("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to add category.");
+    } finally {
+      setAddingCategory(false);
+    }
+  }
+
+  async function handleQuickRemoveCategory(col: Collection) {
+    const fallbackTarget = collections.find((c) => c.id !== col.id);
+    const assignedCount = products.filter(
+      (p) => p.collection_id === col.id
+    ).length;
+
+    if (
+      assignedCount > 0 &&
+      !window.confirm(
+        `"${col.name}" currently holds ${assignedCount} saree(s). ${
+          fallbackTarget
+            ? `Remove "${col.name}" and move those sarees into "${fallbackTarget.name}"?`
+            : "Create another category before removing this one."
+        }`
+      )
+    ) {
+      return;
+    }
+    if (assignedCount > 0 && !fallbackTarget) {
+      setError(
+        `Create another category before removing "${col.name}" (${assignedCount} sarees assigned).`
+      );
+      return;
+    }
+
+    setRemovingCategoryId(col.id);
+    setFeedback(null);
+    setError(null);
+    try {
+      const qs =
+        assignedCount > 0 && fallbackTarget
+          ? `?reassignTo=${encodeURIComponent(fallbackTarget.id)}`
+          : "";
+      const res = await fetch(`/api/admin/collections/${col.id}${qs}`, {
+        method: "DELETE",
+      });
+      const body = (await res.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(body?.error ?? "Failed to remove category.");
+      }
+
+      const targetHref = `/collections/${col.slug.toLowerCase()}`;
+      const nextPosters = categoryPosters
+        .filter((p) => p.href.trim().toLowerCase() !== targetHref)
+        .map((p, idx) => ({ ...p, order: idx + 1 }));
+      setCategoryPosters(nextPosters);
+
+      await patchSettings(
+        {
+          store_config: {
+            popular_categories: nextPosters,
+          },
+        },
+        `Removed category "${col.name}" from Sections and Store Catalog.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to remove category."
+      );
+    } finally {
+      setRemovingCategoryId(null);
+    }
   }
 
   function movePoster(index: number, direction: -1 | 1) {
@@ -746,6 +935,117 @@ export function AdminHomeBuilderSection({
               </div>
             </div>
           </div>
+
+          {/* Categories inside Sections — Quick Add / Remove */}
+          <div className="mt-6 border border-[#E7DED2] bg-[#FCF9F3] p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E7DED2] pb-3">
+              <div>
+                <h4 className="font-serif text-lg font-medium text-[#2D2020]">
+                  Categories in Sections ({collections.length})
+                </h4>
+                <p className="mt-0.5 text-xs text-[#695B53]">
+                  Add or remove saree categories shown across Popular Category
+                  Posters, Signature Collections Lookbook, and Products.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubTab("posters")}
+                className="inline-flex min-h-9 cursor-pointer items-center border border-[#461D28] bg-white px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] text-[#461D28] uppercase hover:bg-[#461D28] hover:text-[#F8EDDA]"
+              >
+                Customize Category Posters
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleQuickAddCategory}
+              className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end"
+            >
+              <div className="sm:col-span-4">
+                <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  New Category Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="e.g. Paithani Silk"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                  Tag / Subtitle (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={newCategorySubtitle}
+                  onChange={(e) => setNewCategorySubtitle(e.target.value)}
+                  placeholder="Handwoven Yeola Silk"
+                  className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-medium text-[#2D2020]">
+                  <input
+                    type="checkbox"
+                    checked={addPosterToo}
+                    onChange={(e) => setAddPosterToo(e.target.checked)}
+                    className="h-4 w-4 accent-[#461D28]"
+                  />
+                  <span>Show on Home</span>
+                </label>
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  disabled={addingCategory}
+                  className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 bg-[#461D28] px-3 py-2 text-xs font-bold tracking-[0.12em] text-[#F8EDDA] uppercase hover:bg-[#31121B] disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{addingCategory ? "Adding..." : "Add Category"}</span>
+                </button>
+              </div>
+            </form>
+
+            {collections.length > 0 ? (
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {collections.map((col) => {
+                  const count = products.filter(
+                    (p) => p.collection_id === col.id
+                  ).length;
+                  return (
+                    <div
+                      key={col.id}
+                      className="flex items-center justify-between gap-2 border border-[#E7DED2] bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#461D28]">
+                          {col.name}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-[#695B53]">
+                          /collections/{col.slug} · {count} saree
+                          {count === 1 ? "" : "s"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={removingCategoryId === col.id}
+                        onClick={() => void handleQuickRemoveCategory(col)}
+                        aria-label={`Remove ${col.name}`}
+                        className="inline-flex min-h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center border border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30] hover:border-[#8C4A30] disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </Card>
       ) : null}
 
@@ -1013,9 +1313,46 @@ export function AdminHomeBuilderSection({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                      Destination Route
-                    </label>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                        Destination Route
+                      </label>
+                      {collections.length > 0 ? (
+                        <select
+                          aria-label={`Pick category route for ${item.label}`}
+                          value=""
+                          onChange={(e) => {
+                            const slug = e.target.value;
+                            if (!slug) return;
+                            const chosen = collections.find(
+                              (c) => c.slug === slug
+                            );
+                            setHeaderMenu((prev) =>
+                              prev.map((m, i) =>
+                                i === idx
+                                  ? {
+                                      ...m,
+                                      href: `/collections/${slug}`,
+                                      label:
+                                        m.label === "New Collection" && chosen
+                                          ? chosen.name
+                                          : m.label,
+                                    }
+                                  : m
+                              )
+                            );
+                          }}
+                          className="border border-[#E7DED2] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#461D28]"
+                        >
+                          <option value="">Pick category...</option>
+                          {collections.map((c) => (
+                            <option key={c.id} value={c.slug}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                    </div>
                     <input
                       type="text"
                       maxLength={2048}
@@ -1518,22 +1855,20 @@ export function AdminHomeBuilderSection({
                         }
                         label={poster.enabled ? "Shown" : "Hidden"}
                       />
-                      {categoryPosters.length > 1 ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCategoryPosters((prev) =>
-                              prev
-                                .filter((_, i) => i !== idx)
-                                .map((item, i) => ({ ...item, order: i + 1 }))
-                            )
-                          }
-                          aria-label={`Remove ${poster.title}`}
-                          className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center border border-[#E7DED2] bg-white text-[#8C4A30] hover:bg-[#F3EADD]"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCategoryPosters((prev) =>
+                            prev
+                              .filter((_, i) => i !== idx)
+                              .map((item, i) => ({ ...item, order: i + 1 }))
+                          )
+                        }
+                        aria-label={`Remove ${poster.title}`}
+                        className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center border border-[#E7DED2] bg-white text-[#8C4A30] hover:bg-[#F3EADD]"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
 
@@ -1580,9 +1915,51 @@ export function AdminHomeBuilderSection({
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
-                        Target Link URL
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-[10px] font-semibold tracking-[0.14em] text-[#695B53] uppercase">
+                          Target Link URL
+                        </label>
+                        {collections.length > 0 ? (
+                          <select
+                            aria-label={`Link category to ${poster.title}`}
+                            value=""
+                            onChange={(e) => {
+                              const slug = e.target.value;
+                              if (!slug) return;
+                              const col = collections.find(
+                                (c) => c.slug === slug
+                              );
+                              setCategoryPosters((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        href: `/collections/${slug}`,
+                                        title:
+                                          item.title === "New Saree Edit" && col
+                                            ? col.name
+                                            : item.title,
+                                        subtitle:
+                                          item.subtitle === "Curated Handloom" &&
+                                          col?.subtitle
+                                            ? col.subtitle
+                                            : item.subtitle,
+                                      }
+                                    : item
+                                )
+                              );
+                            }}
+                            className="border border-[#E7DED2] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#461D28]"
+                          >
+                            <option value="">Select category...</option>
+                            {collections.map((col) => (
+                              <option key={col.id} value={col.slug}>
+                                {col.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                      </div>
                       <input
                         type="text"
                         required

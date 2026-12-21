@@ -452,7 +452,8 @@ export async function getProducts(options?: {
         if (!options?.includeInactive && !p.is_active) return false;
         if (
           options?.collectionSlug &&
-          p.collection_slug !== options.collectionSlug
+          p.collection_slug?.toLowerCase() !==
+            options.collectionSlug.toLowerCase()
         ) {
           return false;
         }
@@ -474,7 +475,10 @@ export async function getProducts(options?: {
   });
 
   if (options?.collectionSlug) {
-    return mapped.filter((p) => p.collection_slug === options.collectionSlug);
+    const targetSlug = options.collectionSlug.toLowerCase();
+    return mapped.filter(
+      (p) => p.collection_slug?.toLowerCase() === targetSlug
+    );
   }
   return mapped;
 }
@@ -863,7 +867,8 @@ export function getDemoStoreMutable() {
 export async function resolveOrSeedSupabaseCollectionId(
   admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
   rawCollectionId: string,
-  rawCollectionSlug?: string
+  rawCollectionSlug?: string,
+  fallbackCollectionName?: string
 ): Promise<{
   collectionId: string | null;
   seeded?: boolean;
@@ -947,6 +952,63 @@ export async function resolveOrSeedSupabaseCollectionId(
           errorMessage: formatSupabaseMutationError(
             upsertErr,
             "Failed to initialize collection."
+          ),
+        };
+      }
+      return { collectionId: upserted.id as string, seeded: true };
+    }
+
+    const settings = await getSiteSettings().catch(() => null);
+    const matchingPoster = settings?.store_config?.popular_categories?.find(
+      (poster) =>
+        poster.href
+          ?.trim()
+          .replace(/\/+$/, "")
+          .toLowerCase() === `/collections/${candidateSlug}`
+    );
+    const matchingMenu = settings?.store_config?.header_menu?.find(
+      (item) =>
+        item.href
+          ?.trim()
+          .replace(/\/+$/, "")
+          .toLowerCase() === `/collections/${candidateSlug}`
+    );
+
+    if (matchingPoster || matchingMenu || fallbackCollectionName?.trim()) {
+      const displayTitle =
+        matchingPoster?.title?.trim() ||
+        matchingMenu?.label?.trim() ||
+        fallbackCollectionName?.trim() ||
+        candidateSlug
+          .split("-")
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(" ");
+
+      const { data: upserted, error: upsertErr } = await admin
+        .from("collections")
+        .upsert(
+          {
+            slug: candidateSlug,
+            name: displayTitle,
+            subtitle: matchingPoster?.subtitle?.trim() || "Curated Handloom Edit",
+            description: `Curated ${displayTitle} sarees crafted by master weavers.`,
+            hero_image:
+              matchingPoster?.imageUrl?.trim() ||
+              "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1400&q=85",
+            display_order: 20,
+            is_featured: true,
+          },
+          { onConflict: "slug" }
+        )
+        .select("id")
+        .single();
+
+      if (upsertErr || !upserted?.id) {
+        return {
+          collectionId: null,
+          errorMessage: formatSupabaseMutationError(
+            upsertErr,
+            "Failed to create category."
           ),
         };
       }

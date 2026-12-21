@@ -97,7 +97,7 @@ export async function PATCH(
     if (body.fabric !== undefined && body.fabric.trim()) {
       productPatch.fabric = body.fabric.trim();
     }
-    if (body.weave_origin !== undefined && body.weave_origin.trim()) {
+    if (body.weave_origin !== undefined) {
       productPatch.weave_origin = body.weave_origin.trim();
     }
     if (body.zari_grade !== undefined && body.zari_grade.trim()) {
@@ -213,7 +213,8 @@ export async function PATCH(
         const resolvedCol = await resolveOrSeedSupabaseCollectionId(
           admin,
           productPatch.collection_id,
-          body.collection_slug
+          body.collection_slug,
+          body.collection_name
         );
         if (resolvedCol.errorMessage) {
           console.error(

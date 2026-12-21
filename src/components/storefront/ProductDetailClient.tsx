@@ -308,14 +308,16 @@ export function ProductDetailClient({
                     {product.fabric}
                   </dd>
                 </div>
-                <div className="bg-[#FCF9F3] p-4">
-                  <dt className="text-[10px] font-bold tracking-[0.18em] text-[#695B53] uppercase">
-                    Weave Origin
-                  </dt>
-                  <dd className="mt-1.5 text-sm font-semibold text-[#2D2020]">
-                    {product.weave_origin}
-                  </dd>
-                </div>
+                {product.weave_origin?.trim() ? (
+                  <div className="bg-[#FCF9F3] p-4">
+                    <dt className="text-[10px] font-bold tracking-[0.18em] text-[#695B53] uppercase">
+                      Weave Origin
+                    </dt>
+                    <dd className="mt-1.5 text-sm font-semibold text-[#2D2020]">
+                      {product.weave_origin}
+                    </dd>
+                  </div>
+                ) : null}
                 <div className="bg-[#FCF9F3] p-4">
                   <dt className="text-[10px] font-bold tracking-[0.18em] text-[#695B53] uppercase">
                     Zari &amp; Embellishment
@@ -639,7 +641,7 @@ export function ProductDetailClient({
   };
 
   return (
-    <div className="bg-[#FCF9F3] text-[#2D2020]">
+    <div className="bg-[#FCF9F3] pb-32 text-[#2D2020] md:pb-0">
       {/* Breadcrumb Bar */}
       <div className="border-b border-[#E7DED2] bg-[#F3EADD]/60">
         <div className="mx-auto max-w-7xl px-4 py-1.5 sm:px-6 lg:px-8">
@@ -854,9 +856,11 @@ export function ProductDetailClient({
                       {product.collection_name ?? product.collection_slug}
                     </Link>
                   ) : null}
-                  <span className="border border-[#E7DED2] bg-[#FCF9F3] px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] text-[#695B53] uppercase">
-                    {product.weave_origin}
-                  </span>
+                  {product.weave_origin?.trim() ? (
+                    <span className="border border-[#E7DED2] bg-[#FCF9F3] px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] text-[#695B53] uppercase">
+                      {product.weave_origin}
+                    </span>
+                  ) : null}
                 </div>
 
                 <button
@@ -882,10 +886,115 @@ export function ProductDetailClient({
                 <h1 className="font-serif text-3xl font-semibold leading-tight tracking-tight text-[#2D2020] sm:text-4xl">
                   {product.title}
                 </h1>
-                <p className="text-sm font-medium text-[#695B53]">
-                  {product.subtitle}
-                </p>
+                {product.subtitle?.trim() ? (
+                  <p className="text-sm font-medium text-[#695B53]">
+                    {product.subtitle}
+                  </p>
+                ) : null}
               </div>
+
+              {/* Live Color Swatch Selector — Immediately visible after Saree Name on Desktop & Mobile */}
+              {product.variants.length > 0 ? (
+                <div className="space-y-2.5 border border-[#E7DED2] bg-white p-3.5 sm:p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-bold tracking-[0.16em] text-[#2D2020] uppercase">
+                        Colour:
+                      </span>
+                      <span className="font-semibold text-[#461D28]">
+                        {activeVariant.color_name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono text-[11px] text-[#695B53] uppercase">
+                        SKU: {activeVariant.sku}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          isOutOfStock
+                            ? "text-[#461D28]"
+                            : isLowStock
+                              ? "text-[#8C4A30]"
+                              : "text-emerald-800"
+                        )}
+                      >
+                        {isOutOfStock
+                          ? "Sold Out"
+                          : isLowStock
+                            ? `Only ${activeVariant.stock_qty} Left`
+                            : `In Stock (${activeVariant.stock_qty})`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    role="radiogroup"
+                    aria-label="Select saree shade"
+                    className="flex flex-wrap gap-2"
+                  >
+                    {product.variants.map((variant) => {
+                      const selected = variant.id === activeVariant.id;
+                      const variantOut = variant.stock_qty <= 0;
+                      const variantThumb = safeClientMediaSrc(
+                        variant.primary_image,
+                        ""
+                      );
+                      return (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => handleVariantSelect(variant.id)}
+                          className={cn(
+                            "inline-flex min-h-11 items-center gap-2 border px-3 py-1.5 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]",
+                            selected
+                              ? "border-[#461D28] bg-[#F3EADD] font-bold text-[#461D28] shadow-xs"
+                              : "border-[#E7DED2] bg-[#FCF9F3] font-medium text-[#2D2020] hover:border-[#874E2B]",
+                            variantOut && "opacity-65"
+                          )}
+                        >
+                          {variantThumb ? (
+                            <span className="relative h-6 w-5 shrink-0 overflow-hidden border border-[#E7DED2] bg-[#F3EADD]">
+                              <Image
+                                src={variantThumb}
+                                alt={variant.color_name}
+                                fill
+                                sizes="20px"
+                                className="object-cover object-top"
+                              />
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              "relative h-4 w-4 shrink-0 rounded-full border border-black/25",
+                              selected && "ring-2 ring-[#461D28] ring-offset-1"
+                            )}
+                            style={{ backgroundColor: variant.color_hex }}
+                          >
+                            {variantOut ? (
+                              <span
+                                aria-hidden="true"
+                                className="absolute inset-0 flex items-center justify-center"
+                              >
+                                <span className="h-[1.5px] w-3.5 rotate-45 bg-white" />
+                              </span>
+                            ) : null}
+                          </span>
+                          <span>{variant.color_name}</span>
+                          {selected ? (
+                            <Check
+                              className="h-3.5 w-3.5 text-[#461D28]"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
               {/* Live Price & GST Strip */}
               <div className="space-y-1.5 border-y border-[#E7DED2] py-4">
@@ -918,12 +1027,7 @@ export function ProductDetailClient({
 
                 <p className="text-xs text-[#695B53]">
                   Inclusive of {product.gst_rate_percent}% GST • HSN{" "}
-                  {product.hsn_code} •{" "}
-                  {totalUnitPriceInr >= settings.free_shipping_threshold_inr
-                    ? "Qualifies for complimentary insured pan-India courier"
-                    : `Complimentary insured courier above ${formatINR(
-                        settings.free_shipping_threshold_inr
-                      )}`}
+                  {product.hsn_code} • Complimentary insured pan-India courier
                 </p>
               </div>
 
@@ -931,94 +1035,6 @@ export function ProductDetailClient({
               <p className="text-sm leading-relaxed text-[#2D2020]/85">
                 {product.description}
               </p>
-
-              {/* Live Color Swatch Selector */}
-              {product.variants.length > 0 ? (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="font-bold tracking-[0.16em] text-[#2D2020] uppercase">
-                        Shade:{" "}
-                      </span>
-                      <span className="font-semibold text-[#461D28]">
-                        {activeVariant.color_name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-[11px] text-[#695B53] uppercase">
-                        SKU: {activeVariant.sku}
-                      </span>
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          isOutOfStock
-                            ? "text-[#461D28]"
-                            : isLowStock
-                              ? "text-[#8C4A30]"
-                              : "text-emerald-800"
-                        )}
-                      >
-                        {isOutOfStock
-                          ? "Sold Out"
-                          : isLowStock
-                            ? `Only ${activeVariant.stock_qty} Left`
-                            : `In Stock (${activeVariant.stock_qty})`}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div
-                    role="radiogroup"
-                    aria-label="Select saree shade"
-                    className="flex flex-wrap gap-2.5"
-                  >
-                    {product.variants.map((variant) => {
-                      const selected = variant.id === activeVariant.id;
-                      const variantOut = variant.stock_qty <= 0;
-                      return (
-                        <button
-                          key={variant.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          onClick={() => handleVariantSelect(variant.id)}
-                          className={cn(
-                            "inline-flex min-h-11 items-center gap-2.5 border px-3.5 py-2 text-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]",
-                            selected
-                              ? "border-[#461D28] bg-[#F3EADD] font-bold text-[#461D28] shadow-xs"
-                              : "border-[#E7DED2] bg-white font-medium text-[#2D2020] hover:border-[#874E2B]",
-                            variantOut && "opacity-65"
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "relative h-4 w-4 rounded-full border border-black/25",
-                              selected && "ring-2 ring-[#461D28] ring-offset-1"
-                            )}
-                            style={{ backgroundColor: variant.color_hex }}
-                          >
-                            {variantOut ? (
-                              <span
-                                aria-hidden="true"
-                                className="absolute inset-0 flex items-center justify-center"
-                              >
-                                <span className="h-[1.5px] w-3.5 rotate-45 bg-white" />
-                              </span>
-                            ) : null}
-                          </span>
-                          <span>{variant.color_name}</span>
-                          {selected ? (
-                            <Check
-                              className="h-3.5 w-3.5 text-[#461D28]"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
 
               {/* Tailoring Customization Toggles */}
               <div className="space-y-3 border border-[#E7DED2] bg-[#F3EADD]/55 p-4">
@@ -1121,42 +1137,44 @@ export function ProductDetailClient({
                 ) : null}
               </div>
 
-              {/* Desktop / Tablet Primary Action Row */}
-              <div className="hidden items-center gap-3 md:flex">
-                <MagneticButton
-                  type="button"
-                  variant="primary"
-                  size="lg"
-                  disabled={isOutOfStock}
-                  onClick={handleAddToBag}
-                  className="flex-1 bg-[#461D28] text-[#F8EDDA] hover:bg-[#31121B]"
-                >
-                  {addedFeedback ? (
-                    <>
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                      <span>Added to Bag</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        {isOutOfStock ? "Sold Out" : "Add to Bag"}
-                      </span>
-                    </>
-                  )}
-                </MagneticButton>
+              {/* Primary Action Row — Large CTAs visible on Desktop & Mobile */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <MagneticButton
+                    type="button"
+                    variant="primary"
+                    size="xl"
+                    disabled={isOutOfStock}
+                    onClick={handleAddToBag}
+                    className="h-14 w-full bg-[#461D28] px-6 text-sm font-bold tracking-[0.16em] text-[#F8EDDA] hover:bg-[#31121B]"
+                  >
+                    {addedFeedback ? (
+                      <>
+                        <Check className="h-5 w-5" aria-hidden="true" />
+                        <span>Added to Bag</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="h-5 w-5" aria-hidden="true" />
+                        <span>
+                          {isOutOfStock ? "Sold Out" : "Add to Bag"}
+                        </span>
+                      </>
+                    )}
+                  </MagneticButton>
 
-                <MagneticButton
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  disabled={isOutOfStock}
-                  onClick={handleBuyNow}
-                  className="flex-1 border-[#461D28] bg-[#F8EDDA]/70 text-[#461D28] hover:bg-[#461D28] hover:text-[#F8EDDA]"
-                >
-                  <Zap className="h-4 w-4" aria-hidden="true" />
-                  <span>Buy Now</span>
-                </MagneticButton>
+                  <MagneticButton
+                    type="button"
+                    variant="outline"
+                    size="xl"
+                    disabled={isOutOfStock}
+                    onClick={handleBuyNow}
+                    className="h-14 w-full border-2 border-[#461D28] bg-[#F8EDDA] px-6 text-sm font-bold tracking-[0.16em] text-[#461D28] hover:bg-[#461D28] hover:text-[#F8EDDA]"
+                  >
+                    <Zap className="h-5 w-5" aria-hidden="true" />
+                    <span>Buy Now</span>
+                  </MagneticButton>
+                </div>
 
                 <motion.button
                   type="button"
@@ -1167,59 +1185,27 @@ export function ProductDetailClient({
                       : `Save ${product.title} to wishlist`
                   }
                   aria-pressed={wishlisted}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.86 }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
                   className={cn(
-                    "inline-flex h-12 w-12 shrink-0 items-center justify-center border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]",
+                    "inline-flex h-12 w-full items-center justify-center gap-2 border text-xs font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B]",
                     wishlisted
                       ? "border-[#461D28] bg-[#F3EADD] text-[#461D28]"
                       : "border-[#E7DED2] bg-white text-[#2D2020] hover:border-[#461D28]"
                   )}
                 >
-                  <motion.span
-                    key={wishlisted ? "saved" : "unsaved"}
-                    initial={
-                      prefersReducedMotion ? false : { scale: 0.75 }
-                    }
-                    animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 20 }}
-                  >
-                    <Heart
-                      className={cn(
-                        "h-5 w-5 transition-colors",
-                        wishlisted
-                          ? "fill-[#461D28] text-[#461D28]"
-                          : "text-[#2D2020]"
-                      )}
-                      aria-hidden="true"
-                    />
-                  </motion.span>
-                </motion.button>
-              </div>
-
-              {/* Mobile Wishlist Button (Buy / Add are in thumb-friendly bottom bar) */}
-              <div className="flex items-center gap-3 md:hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleWishlist(product.id)}
-                  aria-pressed={wishlisted}
-                  className={cn(
-                    "inline-flex h-11 flex-1 items-center justify-center gap-2 border text-xs font-bold tracking-[0.16em] uppercase transition-colors cursor-pointer",
-                    wishlisted
-                      ? "border-[#461D28] bg-[#F3EADD] text-[#461D28]"
-                      : "border-[#E7DED2] bg-white text-[#2D2020]"
-                  )}
-                >
                   <Heart
                     className={cn(
-                      "h-4 w-4",
+                      "h-4 w-4 transition-colors",
                       wishlisted
                         ? "fill-[#461D28] text-[#461D28]"
                         : "text-[#2D2020]"
                     )}
                     aria-hidden="true"
                   />
-                  <span>{wishlisted ? "Saved to Wishlist" : "Save to Wishlist"}</span>
-                </button>
+                  <span>
+                    {wishlisted ? "Saved to Wishlist" : "Save to Wishlist"}
+                  </span>
+                </motion.button>
               </div>
 
               {/* Atelier Assurance Strip */}
@@ -1277,7 +1263,9 @@ export function ProductDetailClient({
                 </h2>
               </div>
               <span className="text-xs font-medium text-[#695B53]">
-                {product.weave_origin} • {product.zari_grade}
+                {product.weave_origin?.trim()
+                  ? `${product.weave_origin} • ${product.zari_grade}`
+                  : product.zari_grade}
               </span>
             </div>
 
@@ -1429,38 +1417,42 @@ export function ProductDetailClient({
       ) : null}
 
       {/* Mobile-First Thumb-Friendly Sticky Bottom Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#E7DED2] bg-[#FCF9F3]/95 backdrop-blur-md p-3 md:hidden">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <p className="font-serif text-lg font-bold leading-none text-[#461D28] tabular-nums">
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#E7DED2] bg-[#FCF9F3]/95 px-3 py-2.5 shadow-[0_-8px_24px_-12px_rgba(49,18,27,0.22)] backdrop-blur-md md:hidden">
+        <div className="mx-auto max-w-xl space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-semibold text-[#695B53]">
+              Shade: <strong className="text-[#461D28]">{activeVariant.color_name}</strong>
+              {customizationFee > 0 ? " • + Tailoring" : ""}
+            </span>
+            <span className="shrink-0 font-serif text-lg font-bold leading-none text-[#461D28] tabular-nums">
               {formatINR(totalUnitPriceInr)}
-            </p>
-            <p className="mt-1 truncate text-[10px] font-medium text-[#695B53]">
-              {activeVariant.color_name}
-              {customizationFee > 0 ? " + Tailoring" : ""}
-            </p>
+            </span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <MagneticButton
               type="button"
               variant="primary"
-              size="sm"
+              size="lg"
               disabled={isOutOfStock}
               onClick={handleAddToBag}
-              className="h-11 bg-[#461D28] px-3.5 text-[10px] text-[#F8EDDA]"
+              className="h-12 w-full bg-[#461D28] px-3 text-xs font-bold tracking-[0.14em] text-[#F8EDDA]"
             >
-              {addedFeedback ? "Added" : isOutOfStock ? "Sold Out" : "Add to Bag"}
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {addedFeedback ? "Added" : isOutOfStock ? "Sold Out" : "Add to Bag"}
+              </span>
             </MagneticButton>
             <MagneticButton
               type="button"
               variant="outline"
-              size="sm"
+              size="lg"
               disabled={isOutOfStock}
               onClick={handleBuyNow}
-              className="h-11 border-[#461D28] bg-[#F8EDDA] px-3.5 text-[10px] text-[#461D28]"
+              className="h-12 w-full border-2 border-[#461D28] bg-[#F8EDDA] px-3 text-xs font-bold tracking-[0.14em] text-[#461D28]"
             >
-              Buy Now
+              <Zap className="h-4 w-4" aria-hidden="true" />
+              <span>Buy Now</span>
             </MagneticButton>
           </div>
         </div>

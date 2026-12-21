@@ -1,12 +1,12 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { recordAdminActivity } from "@/lib/data/store";
+import { getCollections, getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
 import { sanitizePlainText, sanitizeSafeUrl } from "@/lib/security/sanitize";
 import { formatZodError } from "@/lib/security/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/supabase/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isDemoModeAllowed, isSupabaseConfigured } from "@/lib/supabase/config";
 import { formatSupabaseMutationError } from "@/lib/supabase/errors";
 
 const CreateCollectionSchema = z
@@ -47,6 +47,31 @@ function slugifyName(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+export async function GET() {
+  try {
+    await requireRole(["admin", "merchandiser", "accountant"]);
+    const collections = await getCollections();
+    return NextResponse.json({ collections });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    return NextResponse.json(
+      { error: "Failed to load collections." },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const session = await requireRole(["admin", "merchandiser"]);
@@ -69,21 +94,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json(
-        { error: "Supabase is not configured." },
-        { status: 503 }
-      );
-    }
-
-    const admin = createSupabaseAdminClient();
-    if (!admin) {
-      return NextResponse.json(
-        { error: "SUPABASE_SERVICE_ROLE_KEY is not configured." },
-        { status: 503 }
-      );
-    }
-
     const slug = parsed.data.slug || slugifyName(parsed.data.name);
     if (!slug) {
       return NextResponse.json(
@@ -100,6 +110,48 @@ export async function POST(request: NextRequest) {
           })
         : null) ||
       "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1400&q=85";
+
+    if (!isSupabaseConfigured()) {
+      if (!isDemoModeAllowed()) {
+        return NextResponse.json(
+          { error: "Supabase is not configured." },
+          { status: 503 }
+        );
+      }
+      const demoStore = getDemoStoreMutable();
+      if (demoStore.collections.some((c) => c.slug.toLowerCase() === slug)) {
+        return NextResponse.json(
+          { error: `A collection with slug "${slug}" already exists.` },
+          { status: 409 }
+        );
+      }
+      const created = {
+        id: `col-${slug}`,
+        slug,
+        name: parsed.data.name,
+        subtitle: parsed.data.subtitle ?? "",
+        description: parsed.data.description ?? "",
+        hero_image: safeHero,
+        display_order: parsed.data.display_order ?? demoStore.collections.length + 1,
+        is_featured: parsed.data.is_featured ?? true,
+        created_at: new Date().toISOString(),
+      };
+      demoStore.collections.push(created);
+      revalidateTag("collections", { expire: 0 });
+      revalidatePath("/", "layout");
+      revalidatePath("/");
+      revalidatePath("/collections");
+      revalidatePath("/collections/[slug]", "page");
+      return NextResponse.json({ collection: created }, { status: 201 });
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "SUPABASE_SERVICE_ROLE_KEY is not configured." },
+        { status: 503 }
+      );
+    }
 
     const { data, error } = await admin
       .from("collections")

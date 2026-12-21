@@ -41,8 +41,6 @@ import { cn, formatINR } from "@/lib/utils";
 const FALLBACK_DRAPE_IMAGE =
   "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80";
 
-const FREE_SHIPPING_THRESHOLD_INR = 15000;
-
 interface PromoPreviewRule {
   code: string;
   label: string;
@@ -96,9 +94,6 @@ export function CartDrawer() {
     enabled: config.whatsapp.order_on_whatsapp_enabled ?? true,
     businessPhone: config.whatsapp.business_phone?.trim() || "+91 98200 11223",
   };
-  const freeShippingThresholdInr = config.loaded
-    ? config.free_shipping_threshold_inr
-    : FREE_SHIPPING_THRESHOLD_INR;
 
   const handleClose = useCallback(() => {
     closeBag();
@@ -136,17 +131,6 @@ export function CartDrawer() {
       : 0;
 
   const estimatedPayableInr = Math.max(0, totalInr - discountInr);
-  const freeShippingRemainingInr = Math.max(
-    0,
-    freeShippingThresholdInr - totalInr
-  );
-  const freeShippingProgressPercent = Math.min(
-    100,
-    freeShippingThresholdInr > 0
-      ? Math.round((totalInr / freeShippingThresholdInr) * 100)
-      : 100
-  );
-  const qualifiesForFreeShipping = totalInr >= freeShippingThresholdInr;
 
   const applyPromoCode = (rawCode: string) => {
     const normalized = rawCode.trim().toUpperCase();
@@ -301,42 +285,19 @@ export function CartDrawer() {
                 </div>
               </div>
 
-              {/* Free Insured Shipping Progress Bar */}
+              {/* Free Insured Shipping Banner */}
               <div className="shrink-0 border-b border-[#E7DED2] bg-[#F3EADD]/80 px-4 py-2 sm:px-5 sm:py-3">
                 <div className="flex items-center gap-2 text-[11px] sm:text-xs">
                   <Truck
-                    className={cn(
-                      "h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4",
-                      qualifiesForFreeShipping
-                        ? "text-[#461D28]"
-                        : "text-[#874E2B]"
-                    )}
+                    className="h-3.5 w-3.5 shrink-0 text-[#461D28] sm:h-4 sm:w-4"
                     aria-hidden="true"
                   />
-                  {qualifiesForFreeShipping ? (
-                    <p className="font-semibold text-[#461D28]">
-                      Complimentary Insured Pan-India Delivery unlocked
-                    </p>
-                  ) : (
-                    <p className="text-[#2D2020]">
-                      Add{" "}
-                      <span className="font-bold text-[#461D28] tabular-nums">
-                        {formatINR(freeShippingRemainingInr)}
-                      </span>{" "}
-                      for complimentary insured delivery (₹15,000+)
-                    </p>
-                  )}
+                  <p className="font-semibold text-[#461D28]">
+                    Complimentary Insured Pan-India Delivery unlocked on all orders
+                  </p>
                 </div>
                 <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-[#E7DED2] sm:mt-2">
-                  <div
-                    className={cn(
-                      "h-full transition-all duration-500 ease-out",
-                      qualifiesForFreeShipping
-                        ? "bg-[#461D28]"
-                        : "bg-[#874E2B]"
-                    )}
-                    style={{ width: `${freeShippingProgressPercent}%` }}
-                  />
+                  <div className="h-full w-full bg-[#461D28]" />
                 </div>
               </div>
 
@@ -708,9 +669,7 @@ export function CartDrawer() {
                     <div className="hidden items-center justify-between text-[#695B53] sm:flex">
                       <dt>Insured Dispatch</dt>
                       <dd className="font-medium text-[#461D28]">
-                        {qualifiesForFreeShipping
-                          ? "Complimentary"
-                          : "Calculated at checkout"}
+                        Complimentary
                       </dd>
                     </div>
                     <div className="flex items-baseline justify-between border-t border-[#E7DED2] pt-1.5 text-sm sm:pt-2.5">

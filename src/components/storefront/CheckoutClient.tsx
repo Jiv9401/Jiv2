@@ -228,7 +228,7 @@ const SAMPLE_COUPONS = [
   },
 ];
 
-const STANDARD_SHIPPING_FEE_INR = 350;
+const STANDARD_SHIPPING_FEE_INR = 0;
 
 function loadRazorpayScript(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
@@ -283,7 +283,6 @@ function validateShippingForm(form: ShippingFormState): FormErrors {
 }
 
 export function CheckoutClient({
-  freeShippingThresholdInr = 15000,
   fallPicoFeeInr = DEFAULT_FALL_PICO_FEE_INR,
   blouseStitchingFeeInr = DEFAULT_BLOUSE_STITCHING_FEE_INR,
 }: CheckoutClientProps) {
@@ -557,8 +556,7 @@ export function CheckoutClient({
       ? Math.min(merchandiseTotalInr, couponStatus.discountInr)
       : 0;
     const afterDiscount = Math.max(0, merchandiseTotalInr - discountInr);
-    const shippingFeeInr =
-      afterDiscount >= freeShippingThresholdInr ? 0 : STANDARD_SHIPPING_FEE_INR;
+    const shippingFeeInr = STANDARD_SHIPPING_FEE_INR;
     const totalInr = afterDiscount + shippingFeeInr;
 
     const discountRatio =
@@ -607,7 +605,6 @@ export function CheckoutClient({
     customizationTotalInr,
     merchandiseTotalInr,
     couponStatus,
-    freeShippingThresholdInr,
     form.state,
   ]);
 
@@ -1264,11 +1261,6 @@ export function CheckoutClient({
     );
   }
 
-  const freeShippingRemaining = Math.max(
-    0,
-    freeShippingThresholdInr -
-      Math.max(0, merchandiseTotalInr - previewBreakdown.discountInr)
-  );
   const isMaharashtra = form.state.trim().toLowerCase() === "maharashtra";
 
   return (
@@ -1908,20 +1900,9 @@ export function CheckoutClient({
                   className="h-4 w-4 shrink-0 text-[#874E2B]"
                   aria-hidden="true"
                 />
-                {previewBreakdown.shippingFeeInr === 0 ? (
-                  <span className="font-medium text-[#461D28]">
-                    Complimentary Insured Pan-India Delivery unlocked
-                  </span>
-                ) : (
-                  <span className="text-[#2D2020]">
-                    Add{" "}
-                    <strong className="text-[#461D28] tabular-nums">
-                      {formatINR(freeShippingRemaining)}
-                    </strong>{" "}
-                    for complimentary insured delivery (₹
-                    {freeShippingThresholdInr.toLocaleString("en-IN")}+)
-                  </span>
-                )}
+                <span className="font-medium text-[#461D28]">
+                  Complimentary Insured Pan-India Delivery unlocked
+                </span>
               </div>
 
               <dl className="mt-4 space-y-2.5 text-sm">

@@ -110,11 +110,17 @@ function GlobalQuickViewBody({
   onToggleWishlist: () => void;
   onAddToBag: (variant: ProductVariant, fallPicoAdded: boolean) => void;
 }) {
-  const activeVariant =
+  const defaultVariant =
     product.variants.find((v) => v.id === initialVariantId) ??
     product.variants.find((v) => v.is_default) ??
     product.variants[0] ??
     buildFallbackVariant(product);
+
+  const [selectedVariantId, setSelectedVariantId] = useState<string>(
+    defaultVariant.id
+  );
+  const activeVariant =
+    product.variants.find((v) => v.id === selectedVariantId) ?? defaultVariant;
 
   const [showSecondary, setShowSecondary] = useState(false);
   const [fallPicoAdded, setFallPicoAdded] = useState(false);
@@ -183,9 +189,11 @@ function GlobalQuickViewBody({
             >
               {product.collection_name ?? "Heritage Collection"}
             </Badge>
-            <span className="truncate text-[11px] font-semibold tracking-[0.14em] uppercase text-[#695B53]">
-              {product.weave_origin}
-            </span>
+            {product.weave_origin?.trim() ? (
+              <span className="truncate text-[11px] font-semibold tracking-[0.14em] uppercase text-[#695B53]">
+                {product.weave_origin}
+              </span>
+            ) : null}
           </div>
           <button
             type="button"
@@ -272,6 +280,46 @@ function GlobalQuickViewBody({
                   {product.title}
                 </h3>
               </div>
+
+              {product.variants.length > 0 ? (
+                <div className="space-y-2 border border-[#E7DED2] bg-white p-3">
+                  <p className="text-[11px] font-semibold text-[#695B53]">
+                    <span className="font-bold tracking-[0.14em] text-[#2D2020] uppercase">
+                      Colour:{" "}
+                    </span>
+                    <span className="text-[#461D28]">
+                      {activeVariant.color_name}
+                    </span>
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {product.variants.map((variant) => {
+                      const selected = variant.id === activeVariant.id;
+                      return (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedVariantId(variant.id);
+                            setShowSecondary(false);
+                          }}
+                          className={cn(
+                            "inline-flex min-h-9 items-center gap-1.5 border px-2.5 py-1 text-xs cursor-pointer transition-colors",
+                            selected
+                              ? "border-[#461D28] bg-[#F3EADD] font-bold text-[#461D28]"
+                              : "border-[#E7DED2] bg-[#FCF9F3] text-[#2D2020] hover:border-[#874E2B]"
+                          )}
+                        >
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/25"
+                            style={{ backgroundColor: variant.color_hex }}
+                          />
+                          <span>{variant.color_name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-baseline gap-3 border-y border-[#E7DED2] py-2.5 sm:py-3">
                 <span className="text-xl font-bold text-[#461D28] tabular-nums">
@@ -360,29 +408,29 @@ function GlobalQuickViewBody({
                 <MagneticButton
                   type="button"
                   variant="primary"
-                  size="lg"
+                  size="xl"
                   disabled={isOutOfStock}
                   onClick={() => onAddToBag(activeVariant, fallPicoAdded)}
-                  className="min-h-11 flex-1"
+                  className="h-14 flex-1 text-sm font-bold"
                 >
-                  <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                  <ShoppingBag className="h-5 w-5" aria-hidden="true" />
                   <span>{isOutOfStock ? "Sold Out" : "Add to Bag"}</span>
                 </MagneticButton>
 
                 <Button
                   type="button"
                   variant="outline"
-                  size="lg"
+                  size="xl"
                   onClick={onToggleWishlist}
                   aria-pressed={wishlisted}
                   className={cn(
-                    "min-h-11 shrink-0",
+                    "h-14 shrink-0 text-sm",
                     wishlisted && "border-[#461D28] bg-[#F9EEE1] text-[#461D28]"
                   )}
                 >
                   <Heart
                     className={cn(
-                      "h-4 w-4",
+                      "h-5 w-5",
                       wishlisted ? "fill-[#461D28] text-[#461D28]" : ""
                     )}
                     aria-hidden="true"
