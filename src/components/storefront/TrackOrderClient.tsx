@@ -13,10 +13,17 @@ import {
   MapPin,
   Package,
   PackageCheck,
+  Printer,
   Search,
   ShieldCheck,
   Truck,
 } from "lucide-react";
+import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
+import {
+  getOrderInvoiceNumber,
+  isOrderBillReady,
+  type PrintableOrderBillData,
+} from "@/lib/invoicing/order-bill";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { cn, formatINR } from "@/lib/utils";
@@ -69,11 +76,25 @@ interface TrackShipmentPayload {
 
 interface TrackOrderResponse {
   orderNumber: string;
+  invoiceNumber?: string;
   orderStatus: string;
   paymentStatus: string;
+  paymentMethod?: string;
+  razorpayPaymentId?: string | null;
   customerName: string;
   city: string;
   state: string;
+  pincode?: string;
+  shippingLine1?: string;
+  subtotalInr?: number;
+  customizationTotalInr?: number;
+  discountInr?: number;
+  couponCode?: string | null;
+  shippingFeeInr?: number;
+  taxableValueInr?: number;
+  cgstInr?: number;
+  sgstInr?: number;
+  igstInr?: number;
   totalInr: number;
   createdAt: string;
   items: SanitizedOrderItem[];
@@ -180,7 +201,7 @@ export function TrackOrderClient() {
   const supportEmail =
     (config.loaded ? config.store_profile?.support_email?.trim() : "") ||
     (config.loaded ? config.exchange_policy?.support_email?.trim() : "") ||
-    "concierge@jivfashion.in";
+    "concierge@jivfashion.com";
 
   const [queryInput, setQueryInput] = useState(urlOrder);
   const [verifyInput, setVerifyInput] = useState(urlVerify);
@@ -188,6 +209,7 @@ export function TrackOrderClient() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<TrackOrderResponse | null>(null);
   const [copiedAwb, setCopiedAwb] = useState(false);
+  const [billModalOpen, setBillModalOpen] = useState(false);
   const skipUrlEffectOrderRef = useRef<string | null>(null);
 
   const fetchOrderTracking = useCallback(
@@ -499,6 +521,16 @@ export function TrackOrderClient() {
                   <span className="border border-[#E7DED2] bg-[#FCF9F3] px-3 py-1.5 text-sm font-bold text-[#461D28] tabular-nums">
                     {formatINR(result.totalInr)}
                   </span>
+                  {isOrderBillReady(result.orderStatus) ? (
+                    <button
+                      type="button"
+                      onClick={() => setBillModalOpen(true)}
+                      className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 border border-[#461D28] bg-[#461D28] px-3.5 py-1.5 text-[11px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B]"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Print GST Bill</span>
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
@@ -851,6 +883,66 @@ export function TrackOrderClient() {
           </div>
         ) : null}
       </section>
+
+      <PrintableOrderBillModal
+        bill={
+          billModalOpen && result
+            ? ({
+                invoiceNumber:
+                  result.invoiceNumber ||
+                  getOrderInvoiceNumber(result.orderNumber),
+                orderNumber: result.orderNumber,
+                issuedAt: result.createdAt,
+                orderStatus: result.orderStatus,
+                paymentStatus: result.paymentStatus,
+                paymentMethod: result.paymentMethod,
+                paymentRef: result.razorpayPaymentId ?? null,
+                customerName: result.customerName,
+                shippingAddressText: [
+                  result.shippingLine1,
+                  result.city,
+                  result.state,
+                  result.pincode ? `- ${result.pincode}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+                shippingState: result.state || "India",
+                items: result.items.map((item) => ({
+                  title: item.title,
+                  colorName: item.colorName ?? item.color_name,
+                  sku: item.sku,
+                  quantity: item.quantity,
+                  unitPriceInr: item.unitPriceInr ?? item.unit_price_inr ?? 0,
+                  customizationFeeInr:
+                    item.customizationFeeInr ?? item.customization_fee_inr ?? 0,
+                  fallPicoAdded: item.fallPicoAdded ?? item.fall_pico_added,
+                  blouseStitchingAdded:
+                    item.blouseStitchingAdded ?? item.blouse_stitching_added,
+                  lineTotalInr: item.lineTotalInr ?? item.line_total_inr ?? 0,
+                })),
+                subtotalInr: result.subtotalInr ?? result.totalInr,
+                customizationTotalInr: result.customizationTotalInr ?? 0,
+                discountInr: result.discountInr ?? 0,
+                couponCode: result.couponCode ?? null,
+                shippingFeeInr: result.shippingFeeInr ?? 0,
+                taxableValueInr:
+                  result.taxableValueInr ??
+                  Math.max(
+                    0,
+                    result.totalInr -
+                      (result.cgstInr ?? 0) -
+                      (result.sgstInr ?? 0) -
+                      (result.igstInr ?? 0)
+                  ),
+                cgstInr: result.cgstInr ?? 0,
+                sgstInr: result.sgstInr ?? 0,
+                igstInr: result.igstInr ?? 0,
+                totalInr: result.totalInr,
+              } satisfies PrintableOrderBillData)
+            : null
+        }
+        onClose={() => setBillModalOpen(false)}
+      />
     </div>
   );
 }

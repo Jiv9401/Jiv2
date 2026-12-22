@@ -161,3 +161,12 @@ body {
     animation: none;
   }
 }
+
+@media print {
+  body.jiv-printing-bill > *:not(.jiv-print-bill-portal) {
+    display: none !important;
+  }
+  body.jiv-printing-bill {
+    background: #ffffff !important;
+  }
+}

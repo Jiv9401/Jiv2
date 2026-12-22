@@ -27,10 +27,10 @@ import {
   ShoppingBag,
   Truck,
   User,
-  X,
 } from "lucide-react";
+import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
 import { useStore } from "@/components/storefront/StoreProvider";
-import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
+import { orderToPrintableBill } from "@/lib/invoicing/order-bill";
 import type { Order, OrderStatus, ShippingAddress } from "@/types/database";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import { cn, formatINR } from "@/lib/utils";
@@ -221,8 +221,6 @@ function createProfileFormState(
 
 export function CustomerAccountClient() {
   const { wishlistCount } = useStore();
-  const { config } = useStorefrontConfig();
-  const storeProfile = config.store_profile;
 
   // Session & Orders
   const [isLoadingSession, setIsLoadingSession] = useState(true);
@@ -306,18 +304,6 @@ export function CustomerAccountClient() {
       active = false;
     };
   }, [loadSession]);
-
-  // Escape key closes GST Tax Invoice modal
-  useEffect(() => {
-    if (!invoiceOrder) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setInvoiceOrder(null);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [invoiceOrder]);
 
   const handleSendOtp = async (event?: FormEvent<HTMLFormElement>) => {
     if (event) event.preventDefault();
@@ -1478,209 +1464,10 @@ export function CustomerAccountClient() {
         ) : null}
       </section>
 
-      {/* GST Tax Invoice Breakdown Modal */}
-      {invoiceOrder ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#31121B]/65 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="gst-invoice-modal-title"
-        >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border border-[#5B323D] bg-[#FCF9F3] text-[#2D2020] shadow-2xl">
-            <div className="flex items-start justify-between gap-3 bg-[#31121B] px-5 py-4 text-[#FCF9F3]">
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold tracking-[0.22em] text-[#F8EDDA]/80 uppercase">
-                  HSN 5007 • GST Tax Invoice
-                </p>
-                <h3
-                  id="gst-invoice-modal-title"
-                  className="mt-1 font-serif text-xl font-semibold text-[#FCF9F3] [overflow-wrap:anywhere]"
-                >
-                  {invoiceOrder.order_number}
-                </h3>
-                <p className="mt-0.5 text-xs text-[#F3EADD]/80">
-                  Issued {formatIndianDate(invoiceOrder.created_at)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInvoiceOrder(null)}
-                aria-label="Close GST Tax Invoice modal"
-                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-[#F8EDDA]/85 hover:text-white cursor-pointer"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="space-y-4 p-5 text-sm">
-              {/* Seller & Buyer */}
-              <div className="grid grid-cols-1 gap-3 border border-[#E7DED2] bg-white p-3.5 text-xs sm:grid-cols-2">
-                <div className="min-w-0">
-                  <div className="mb-1.5">
-                    <Image
-                      src={
-                        !storeProfile?.logo_url?.trim() ||
-                        storeProfile.logo_url.trim() ===
-                          "/images/jiv-fashion-logo.jpg"
-                          ? "/images/jiv-fashion-logo.png"
-                          : storeProfile.logo_url.trim()
-                      }
-                      alt={storeProfile?.brand_name?.trim() || "JIV FASHION"}
-                      width={160}
-                      height={60}
-                      unoptimized
-                      className="h-8 w-auto object-contain"
-                    />
-                  </div>
-                  <p className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">
-                    Supplier
-                  </p>
-                  <p className="mt-1 font-semibold text-[#461D28]">
-                    {storeProfile?.legal_name?.trim() ||
-                      storeProfile?.brand_name?.trim() ||
-                      "JIV FASHION Atelier Pvt. Ltd."}
-                  </p>
-                  <p className="mt-0.5 text-[#695B53]">
-                    {storeProfile?.address_line?.trim() ||
-                      "Kala Ghoda Flagship, Fort, Mumbai — Maharashtra"}
-                  </p>
-                  {storeProfile?.gstin?.trim() ? (
-                    <p className="mt-0.5 font-mono text-[11px] text-[#695B53]">
-                      GSTIN: {storeProfile.gstin.trim()}
-                    </p>
-                  ) : null}
-                  {storeProfile?.support_email?.trim() ? (
-                    <p className="mt-0.5 text-[#695B53]">
-                      {storeProfile.support_email.trim()}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">
-                    Billed &amp; Shipped To
-                  </p>
-                  <p className="mt-1 font-semibold text-[#2D2020]">
-                    {invoiceOrder.shipping_address.full_name}
-                  </p>
-                  <p className="mt-0.5 text-[#695B53] [overflow-wrap:anywhere]">
-                    {invoiceOrder.shipping_address.line1},{" "}
-                    {invoiceOrder.shipping_address.city},{" "}
-                    {invoiceOrder.shipping_address.state} —{" "}
-                    {invoiceOrder.shipping_address.pincode}
-                  </p>
-                </div>
-              </div>
-
-              {/* Tax & Totals Breakdown */}
-              <div className="border border-[#E7DED2] bg-white p-4">
-                <dl className="space-y-2 text-xs sm:text-sm">
-                  <div className="flex justify-between text-[#695B53]">
-                    <dt>Sarees Subtotal</dt>
-                    <dd className="font-medium text-[#2D2020] tabular-nums">
-                      {formatINR(invoiceOrder.subtotal_inr)}
-                    </dd>
-                  </div>
-                  {invoiceOrder.customization_total_inr > 0 ? (
-                    <div className="flex justify-between text-[#695B53]">
-                      <dt>Atelier Tailoring (Fall, Pico &amp; Blouse)</dt>
-                      <dd className="font-medium text-[#2D2020] tabular-nums">
-                        +{formatINR(invoiceOrder.customization_total_inr)}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {invoiceOrder.discount_inr > 0 ? (
-                    <div className="flex justify-between text-[#8C4A30]">
-                      <dt>
-                        Privilege Discount
-                        {invoiceOrder.coupon_code
-                          ? ` (${invoiceOrder.coupon_code})`
-                          : ""}
-                      </dt>
-                      <dd className="font-semibold tabular-nums">
-                        -{formatINR(invoiceOrder.discount_inr)}
-                      </dd>
-                    </div>
-                  ) : null}
-                  <div className="flex justify-between text-[#695B53]">
-                    <dt>Insured Pan-India Shipping</dt>
-                    <dd className="font-medium text-[#461D28] tabular-nums">
-                      {invoiceOrder.shipping_fee_inr === 0
-                        ? "Complimentary"
-                        : formatINR(invoiceOrder.shipping_fee_inr)}
-                    </dd>
-                  </div>
-
-                  <div className="border-t border-[#E7DED2] pt-2.5 text-xs text-[#695B53]">
-                    <div className="flex justify-between">
-                      <dt>Taxable Value (HSN 5007)</dt>
-                      <dd className="font-medium text-[#2D2020] tabular-nums">
-                        {formatINR(invoiceOrder.taxable_value_inr)}
-                      </dd>
-                    </div>
-                    {invoiceOrder.cgst_inr > 0 || invoiceOrder.sgst_inr > 0 ? (
-                      <>
-                        <div className="mt-1 flex justify-between">
-                          <dt>CGST (Maharashtra Intrastate)</dt>
-                          <dd className="tabular-nums">
-                            {formatINR(invoiceOrder.cgst_inr)}
-                          </dd>
-                        </div>
-                        <div className="mt-1 flex justify-between">
-                          <dt>SGST (Maharashtra Intrastate)</dt>
-                          <dd className="tabular-nums">
-                            {formatINR(invoiceOrder.sgst_inr)}
-                          </dd>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="mt-1 flex justify-between">
-                        <dt>
-                          IGST (Interstate — {invoiceOrder.shipping_address.state})
-                        </dt>
-                        <dd className="tabular-nums">
-                          {formatINR(invoiceOrder.igst_inr)}
-                        </dd>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-baseline justify-between border-t border-[#E7DED2] pt-3">
-                    <dt className="font-serif text-base font-semibold text-[#2D2020]">
-                      Invoice Total (Inclusive of GST)
-                    </dt>
-                    <dd className="font-serif text-xl font-bold text-[#461D28] tabular-nums">
-                      {formatINR(invoiceOrder.total_inr)}
-                    </dd>
-                  </div>
-                </dl>
-
-                {invoiceOrder.razorpay_payment_id ? (
-                  <p className="mt-3 border-t border-[#E7DED2] pt-2.5 font-mono text-[11px] text-[#695B53] [overflow-wrap:anywhere]">
-                    Payment Ref: {invoiceOrder.razorpay_payment_id}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <Link
-                  href="/exchange-and-returns"
-                  onClick={() => setInvoiceOrder(null)}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center border border-[#874E2B] bg-white px-4 py-2 text-xs font-semibold tracking-[0.14em] text-[#461D28] uppercase transition-colors hover:bg-[#F3EADD]"
-                >
-                  Exchange / Return Info
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setInvoiceOrder(null)}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center bg-[#461D28] px-4 py-2 text-xs font-bold tracking-[0.14em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B] cursor-pointer"
-                >
-                  Close Invoice
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <PrintableOrderBillModal
+        bill={invoiceOrder ? orderToPrintableBill(invoiceOrder) : null}
+        onClose={() => setInvoiceOrder(null)}
+      />
     </div>
   );
 }

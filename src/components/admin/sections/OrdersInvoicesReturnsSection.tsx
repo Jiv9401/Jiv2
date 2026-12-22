@@ -20,10 +20,13 @@ import {
   XCircle,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
+import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
+import { orderToPrintableBill } from "@/lib/invoicing/order-bill";
 import type {
   ExchangeReturnPolicy,
   ManualInvoice,
   ManualInvoiceItem,
+  Order,
   OrderStatus,
   ReturnExchangeRequest,
 } from "@/types/database";
@@ -81,6 +84,7 @@ export function AdminOrdersSection({
     Record<string, DispatchCourier>
   >({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [billOrder, setBillOrder] = useState<Order | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -373,6 +377,14 @@ export function AdminOrdersSection({
                           order.cgst_inr + order.sgst_inr + order.igst_inr
                         )}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => setBillOrder(order)}
+                        className="mt-2 inline-flex min-h-8 cursor-pointer items-center gap-1 border border-[#E7DED2] bg-white px-2.5 py-1 text-[10px] font-bold tracking-[0.1em] text-[#461D28] uppercase hover:border-[#461D28] hover:bg-[#F3EADD]"
+                      >
+                        <Printer className="h-3 w-3" aria-hidden="true" />
+                        <span>Print Bill</span>
+                      </button>
                     </td>
 
                     <td className="py-3.5 pr-3">
@@ -565,6 +577,12 @@ export function AdminOrdersSection({
           </table>
         </div>
       </Card>
+
+      <PrintableOrderBillModal
+        bill={billOrder ? orderToPrintableBill(billOrder) : null}
+        onClose={() => setBillOrder(null)}
+        documentLabel="Company & Customer GST Bill"
+      />
     </div>
   );
 }

@@ -302,9 +302,9 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     max_items: 25,
   },
   seo: {
-    meta_title: "JIV FASHION — Heirloom Banarasi, Kanjeevaram & Bridal Couture Sarees",
+    meta_title: "JIV FASHION — Designer Silk Sarees, Banarasi, Kanjeevaram & Bridal Couture",
     meta_description:
-      "Shop Silk Mark certified handloom Katan Banarasi, Temple Kanjeevaram, and hand-painted organza sarees crafted by fifth-generation master karigars.",
+      "Official JIV FASHION (jivfashion.com) boutique. Shop Silk Mark certified Banarasi, Kanjeevaram, Organza, and Bridal designer sarees with complimentary pan-India insured delivery.",
     og_image_url:
       "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1200&q=85",
     robots_index: true,

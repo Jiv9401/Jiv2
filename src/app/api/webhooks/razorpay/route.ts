@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDemoStoreMutable } from "@/lib/data/store";
+import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
 import { verifyRazorpayWebhookSignature } from "@/lib/payments/razorpay";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isDemoModeAllowed, isSupabaseConfigured } from "@/lib/supabase/config";
@@ -292,6 +293,21 @@ export async function POST(request: NextRequest) {
           .in("entry_type", ["sale_revenue", "payment_gateway_fee"]);
       }
 
+      const finalStatus =
+        order.order_status === "pending" || order.order_status === "paid"
+          ? "confirmed"
+          : order.order_status;
+      await ensureOrderInvoiceRecord({
+        order: {
+          ...order,
+          payment_status: "captured",
+          order_status: finalStatus,
+          razorpay_payment_id: paymentEntity?.id ?? order.razorpay_payment_id,
+        },
+        triggerStatus: finalStatus,
+        adminClient: admin,
+      });
+
       return NextResponse.json({ received: true, event, orderId: order.id });
     }
 
@@ -306,6 +322,21 @@ export async function POST(request: NextRequest) {
           })
           .eq("id", order.id);
       }
+
+      const finalStatus =
+        order.order_status === "pending" || order.order_status === "paid"
+          ? "confirmed"
+          : order.order_status;
+      await ensureOrderInvoiceRecord({
+        order: {
+          ...order,
+          payment_status: "captured",
+          order_status: finalStatus,
+          razorpay_payment_id: paymentEntity?.id ?? order.razorpay_payment_id,
+        },
+        triggerStatus: finalStatus,
+        adminClient: admin,
+      });
 
       return NextResponse.json({ received: true, event, orderId: order.id });
     }
@@ -356,6 +387,21 @@ export async function POST(request: NextRequest) {
         );
         await admin.from("accounting_ledger").insert(refundRow);
       }
+
+      const finalStatus =
+        order.order_status === "pending" || order.order_status === "paid"
+          ? "confirmed"
+          : order.order_status;
+      await ensureOrderInvoiceRecord({
+        order: {
+          ...order,
+          payment_status: "captured",
+          order_status: finalStatus,
+          razorpay_payment_id: paymentEntity?.id ?? order.razorpay_payment_id,
+        },
+        triggerStatus: finalStatus,
+        adminClient: admin,
+      });
 
       return NextResponse.json({ received: true, event, orderId: order.id });
     }

@@ -6,6 +6,7 @@ import {
   getSiteSettings,
   recordAdminActivity,
 } from "@/lib/data/store";
+import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
 import { isValidProductOrCollectionId } from "@/lib/security/sanitize";
 import {
   AdminOrderPatchSchema,
@@ -536,6 +537,15 @@ export async function PATCH(
           );
         }
 
+        const normalizedCodOrder = normalizeOrderRecord(
+          updated as unknown as Order
+        );
+        await ensureOrderInvoiceRecord({
+          order: normalizedCodOrder,
+          triggerStatus: nextOrderStatus,
+          adminClient: admin,
+        });
+
         await recordAdminActivity({
           actor_email: actorEmail,
           action: `cod_${typedCodStatus}`,
@@ -544,7 +554,7 @@ export async function PATCH(
         });
 
         return NextResponse.json({
-          order: normalizeOrderRecord(updated as unknown as Order),
+          order: normalizedCodOrder,
         });
       }
 
@@ -590,6 +600,11 @@ export async function PATCH(
       order.cod_confirmation_status = typedCodStatus;
       order.order_status = nextOrderStatus;
       order.updated_at = nowIso;
+
+      await ensureOrderInvoiceRecord({
+        order,
+        triggerStatus: nextOrderStatus,
+      });
 
       await recordAdminActivity({
         actor_email: actorEmail,
@@ -687,6 +702,11 @@ export async function PATCH(
       }
 
       const normalized = normalizeOrderRecord(updated as unknown as Order);
+      await ensureOrderInvoiceRecord({
+        order: normalized,
+        triggerStatus: nextStatus,
+        adminClient: admin,
+      });
       await recordAdminActivity({
         actor_email: actorEmail,
         action: "updated_order_status",
@@ -718,6 +738,11 @@ export async function PATCH(
       order.shipment.status = "delivered";
       order.shipment.updated_at = nowIso;
     }
+
+    await ensureOrderInvoiceRecord({
+      order,
+      triggerStatus: nextStatus,
+    });
 
     await recordAdminActivity({
       actor_email: actorEmail,

@@ -5,6 +5,7 @@ import {
   verifyCheckoutOrderAccess,
 } from "@/lib/auth/customer-session";
 import { getOrderByNumber, getSiteSettings } from "@/lib/data/store";
+import { getOrderInvoiceNumber } from "@/lib/invoicing/order-bill";
 import {
   formatZodError,
   TrackOrderQuerySchema,
@@ -221,11 +222,31 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     orderNumber: order.order_number,
+    invoiceNumber: getOrderInvoiceNumber(order.order_number),
     orderStatus: order.order_status,
     paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+    razorpayPaymentId: order.razorpay_payment_id ?? null,
     customerName: order.customer_name,
     city: order.shipping_address?.city ?? "",
     state: order.shipping_address?.state ?? "",
+    pincode:
+      isStaff || isOwnerSession || hasCheckoutCookie
+        ? (order.shipping_address?.pincode ?? "")
+        : "",
+    shippingLine1:
+      isStaff || isOwnerSession || hasCheckoutCookie
+        ? (order.shipping_address?.line1 ?? "")
+        : "",
+    subtotalInr: order.subtotal_inr,
+    customizationTotalInr: order.customization_total_inr ?? 0,
+    discountInr: order.discount_inr ?? 0,
+    couponCode: order.coupon_code ?? null,
+    shippingFeeInr: order.shipping_fee_inr ?? 0,
+    taxableValueInr: order.taxable_value_inr,
+    cgstInr: order.cgst_inr ?? 0,
+    sgstInr: order.sgst_inr ?? 0,
+    igstInr: order.igst_inr ?? 0,
     totalInr: order.total_inr,
     createdAt: order.created_at,
     items: sanitizedItems,

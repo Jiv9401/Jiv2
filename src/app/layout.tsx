@@ -33,16 +33,19 @@ const siteOrigin = getSiteOrigin();
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin),
   title: {
-    default: "JIV FASHION — Luxury Handloom & Heritage Indian Sarees",
+    default: "JIV FASHION — Luxury Handloom & Designer Indian Sarees | jivfashion.com",
     template: "%s | JIV FASHION",
   },
   description:
-    "Modern Indian heritage luxury sarees crafted in Varanasi, Kanchipuram, and Paithan. Curated heirloom Banarasi, Kanjeevaram, Organza, and Bridal Couture.",
+    "Official JIV FASHION storefront (jivfashion.com) — Designer Indian silk sarees, heirloom Banarasi, Temple Kanjeevaram, Organza, and Bridal Couture with Silk Mark certification.",
   applicationName: "JIV FASHION",
   keywords: DEFAULT_SEO_KEYWORDS,
-  authors: [{ name: "JIV FASHION" }],
+  authors: [{ name: "JIV FASHION", url: siteOrigin }],
   creator: "JIV FASHION",
   publisher: "JIV FASHION",
+  alternates: {
+    canonical: "/",
+  },
   formatDetection: {
     email: false,
     address: false,
@@ -51,16 +54,24 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
+    url: "/",
     siteName: "JIV FASHION",
-    title: "JIV FASHION — Luxury Handloom & Heritage Indian Sarees",
+    title: "JIV FASHION — Luxury Handloom & Designer Indian Sarees",
     description:
-      "Modern Indian heritage luxury sarees crafted in Varanasi, Kanchipuram, and Paithan. Silk Mark certified weaves with insured pan-India delivery.",
+      "Official JIV FASHION boutique at jivfashion.com — Silk Mark certified Banarasi, Kanjeevaram, Organza, and Bridal sarees crafted by master weavers.",
+    images: [
+      {
+        url: "/images/jiv-fashion-logo.png",
+        alt: "JIV FASHION Designer Sarees",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "JIV FASHION — Luxury Handloom & Heritage Indian Sarees",
+    title: "JIV FASHION — Luxury Handloom & Designer Indian Sarees",
     description:
-      "Silk Mark certified Banarasi, Kanjeevaram, Organza, and Bridal sarees woven by master artisans.",
+      "Official JIV FASHION boutique (jivfashion.com) — Banarasi, Kanjeevaram, Organza, and Bridal sarees crafted by master artisans.",
+    images: ["/images/jiv-fashion-logo.png"],
   },
   robots: {
     index: true,

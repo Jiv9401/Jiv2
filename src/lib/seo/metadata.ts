@@ -1,9 +1,13 @@
 import type { Collection, Product, SiteSettings } from "@/types/database";
 
-const FALLBACK_SITE_ORIGIN = "https://jivfashion.in";
+const FALLBACK_SITE_ORIGIN = "https://jivfashion.com";
 
 export const DEFAULT_SEO_KEYWORDS: string[] = [
   "JIV FASHION",
+  "JIV FASHION sarees",
+  "Jiv Fashion designer sarees",
+  "jivfashion.com",
+  "JIV FASHION India",
   "handloom silk sarees",
   "pure Banarasi silk saree",
   "Kanjeevaram bridal saree",
@@ -17,15 +21,16 @@ export const DEFAULT_SEO_KEYWORDS: string[] = [
 
 /**
  * Resolves the canonical origin URL for metadata, sitemaps, and JSON-LD.
+ * Prioritizes explicit site URL env vars and the canonical jivfashion.com domain.
  */
 export function getSiteOrigin(): string {
   const candidates = [
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.SITE_URL,
+    FALLBACK_SITE_ORIGIN,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : null,
-    FALLBACK_SITE_ORIGIN,
   ];
 
   for (const raw of candidates) {
@@ -69,26 +74,52 @@ export function buildOrganizationJsonLd(settings: SiteSettings) {
   const store = settings.store_config;
   const profile = store?.store_profile;
   const sameAs = collectSocialUrls(settings);
+  const logoUrl = buildAbsoluteUrl(
+    profile?.logo_url?.trim() || "/images/jiv-fashion-logo.png"
+  );
+  const supportEmail =
+    profile?.support_email?.trim() ||
+    settings.exchange_policy?.support_email ||
+    "concierge@jivfashion.com";
+  const supportPhone =
+    profile?.support_phone?.trim() ||
+    store?.whatsapp?.business_phone ||
+    settings.exchange_policy?.support_whatsapp ||
+    undefined;
 
   return {
     "@context": "https://schema.org",
-    "@type": "Organization",
+    "@type": ["Organization", "ClothingStore"],
+    "@id": `${origin}/#organization`,
     name: profile?.brand_name?.trim() || "JIV FASHION",
-    legalName: profile?.legal_name?.trim() || undefined,
+    alternateName: [
+      "Jiv Fashion",
+      "JIV FASHION Designer Sarees",
+      "JIV FASHION Sarees",
+      "jivfashion.com",
+    ],
+    legalName: profile?.legal_name?.trim() || "JIV FASHION Atelier Pvt. Ltd.",
     url: origin,
+    mainEntityOfPage: origin,
     description:
       store?.seo?.meta_description ||
       profile?.brand_description?.trim() ||
-      "Modern Indian heritage handloom sarees crafted in Varanasi, Kanchipuram, and Paithan.",
-    email:
-      profile?.support_email?.trim() ||
-      settings.exchange_policy?.support_email ||
-      "concierge@jivfashion.in",
-    telephone:
-      profile?.support_phone?.trim() ||
-      store?.whatsapp?.business_phone ||
-      settings.exchange_policy?.support_whatsapp ||
-      undefined,
+      "JIV FASHION (jivfashion.com) — Luxury Indian designer silk sarees, Banarasi, Kanjeevaram, Organza, and Bridal Couture.",
+    email: supportEmail,
+    telephone: supportPhone,
+    areaServed: "IN",
+    ...(supportPhone || supportEmail
+      ? {
+          contactPoint: {
+            "@type": "ContactPoint",
+            contactType: "customer service",
+            ...(supportPhone ? { telephone: supportPhone } : {}),
+            ...(supportEmail ? { email: supportEmail } : {}),
+            areaServed: "IN",
+            availableLanguage: ["English", "Hindi"],
+          },
+        }
+      : {}),
     ...(profile?.address_line?.trim()
       ? {
           address: {
@@ -100,9 +131,11 @@ export function buildOrganizationJsonLd(settings: SiteSettings) {
           },
         }
       : {}),
-    logo: buildAbsoluteUrl(
-      profile?.logo_url?.trim() || "/images/jiv-fashion-logo.png"
-    ),
+    logo: {
+      "@type": "ImageObject",
+      url: logoUrl,
+    },
+    image: logoUrl,
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 }
@@ -112,8 +145,18 @@ export function buildWebSiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
+    "@id": `${origin}/#website`,
     name: "JIV FASHION",
+    alternateName: [
+      "Jiv Fashion",
+      "jivfashion.com",
+      "JIV FASHION Designer Sarees",
+    ],
     url: origin,
+    publisher: {
+      "@id": `${origin}/#organization`,
+    },
+    inLanguage: "en-IN",
     potentialAction: {
       "@type": "SearchAction",
       target: {

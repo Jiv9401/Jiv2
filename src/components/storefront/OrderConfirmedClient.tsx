@@ -12,11 +12,17 @@ import {
   ExternalLink,
   MessageCircle,
   PackageCheck,
+  Printer,
   ShieldCheck,
   Sparkles,
   Star,
   Truck,
 } from "lucide-react";
+import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
+import {
+  getOrderInvoiceNumber,
+  type PrintableOrderBillData,
+} from "@/lib/invoicing/order-bill";
 import { safeClientHref, safeClientMediaSrc } from "@/lib/security/client-url";
 import { formatINR } from "@/lib/utils";
 
@@ -63,11 +69,25 @@ export interface ConfirmedOrderSnapshot {
 
 interface TrackedOrderResponse {
   orderNumber: string;
+  invoiceNumber?: string;
   orderStatus: string;
   paymentStatus: string;
+  paymentMethod?: string;
+  razorpayPaymentId?: string | null;
   customerName: string;
   city: string;
   state: string;
+  pincode?: string;
+  shippingLine1?: string;
+  subtotalInr?: number;
+  customizationTotalInr?: number;
+  discountInr?: number;
+  couponCode?: string | null;
+  shippingFeeInr?: number;
+  taxableValueInr?: number;
+  cgstInr?: number;
+  sgstInr?: number;
+  igstInr?: number;
   totalInr: number;
   createdAt: string;
   items: Array<{
@@ -79,6 +99,9 @@ interface TrackedOrderResponse {
     sku: string;
     quantity: number;
     unitPriceInr: number;
+    customizationFeeInr?: number;
+    fallPicoAdded?: boolean;
+    blouseStitchingAdded?: boolean;
     lineTotalInr: number;
     imageUrl: string;
   }>;
@@ -123,6 +146,7 @@ export function OrderConfirmedClient({
     null
   );
   const [isLoadingOrder, setIsLoadingOrder] = React.useState(false);
+  const [billModalOpen, setBillModalOpen] = React.useState(false);
 
   // Review state per productId
   const [selectedProductId, setSelectedProductId] = React.useState<string>("");
@@ -250,6 +274,96 @@ export function OrderConfirmedClient({
 
   const totalInr =
     snapshot?.breakdown.totalInr ?? liveOrder?.totalInr ?? 0;
+
+  const printableBillData = React.useMemo<PrintableOrderBillData | null>(() => {
+    if (!effectiveOrderNumber || (!snapshot && !liveOrder)) return null;
+    const snap = snapshot;
+    const live = liveOrder;
+    const subtotalInr =
+      snap?.breakdown.subtotalInr ?? live?.subtotalInr ?? totalInr;
+    const customizationTotalInr =
+      snap?.breakdown.customizationTotalInr ?? live?.customizationTotalInr ?? 0;
+    const discountInr =
+      snap?.breakdown.discountInr ?? live?.discountInr ?? 0;
+    const shippingFeeInr =
+      snap?.breakdown.shippingFeeInr ?? live?.shippingFeeInr ?? 0;
+    const computedGst = Math.round((totalInr * 5) / 105);
+    const cgstInr = snap?.breakdown.cgstInr ?? live?.cgstInr ?? 0;
+    const sgstInr = snap?.breakdown.sgstInr ?? live?.sgstInr ?? 0;
+    const igstInr =
+      snap?.breakdown.igstInr ??
+      live?.igstInr ??
+      (cgstInr + sgstInr === 0 ? computedGst : 0);
+    const taxableValueInr =
+      snap?.breakdown.taxableValueInr ??
+      live?.taxableValueInr ??
+      Math.max(0, totalInr - cgstInr - sgstInr - igstInr);
+
+    const shippingState =
+      snap?.breakdown.shippingState ||
+      snap?.state ||
+      live?.state ||
+      "India";
+    const fallbackAddr = [
+      live?.shippingLine1,
+      live?.city || snap?.city,
+      shippingState,
+      live?.pincode ? `- ${live.pincode}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    return {
+      invoiceNumber:
+        live?.invoiceNumber || getOrderInvoiceNumber(effectiveOrderNumber),
+      orderNumber: effectiveOrderNumber,
+      issuedAt: live?.createdAt || new Date().toISOString(),
+      orderStatus: live?.orderStatus || "confirmed",
+      paymentStatus:
+        live?.paymentStatus ||
+        (snap?.paymentMethod === "cod" ? "pending" : "captured"),
+      paymentMethod: snap?.paymentMethod || live?.paymentMethod,
+      paymentRef: snap?.paymentId || live?.razorpayPaymentId || null,
+      customerName: snap?.customerName || live?.customerName || "Valued Patron",
+      customerEmail: snap?.customerEmail || "",
+      shippingAddressText:
+        snap?.shippingSummary || fallbackAddr || "India",
+      shippingState,
+      items:
+        snap?.items && snap.items.length > 0
+          ? snap.items.map((item) => ({
+              title: item.title,
+              colorName: item.colorName,
+              sku: item.sku,
+              quantity: item.quantity,
+              unitPriceInr: item.unitPriceInr,
+              customizationFeeInr: item.customizationFeeInr,
+              lineTotalInr:
+                (item.unitPriceInr + item.customizationFeeInr) * item.quantity,
+            }))
+          : (live?.items ?? []).map((item) => ({
+              title: item.title,
+              colorName: item.colorName,
+              sku: item.sku,
+              quantity: item.quantity,
+              unitPriceInr: item.unitPriceInr,
+              customizationFeeInr: item.customizationFeeInr ?? 0,
+              fallPicoAdded: item.fallPicoAdded,
+              blouseStitchingAdded: item.blouseStitchingAdded,
+              lineTotalInr: item.lineTotalInr,
+            })),
+      subtotalInr,
+      customizationTotalInr,
+      discountInr,
+      couponCode: snap?.breakdown.appliedCouponCode ?? live?.couponCode ?? null,
+      shippingFeeInr,
+      taxableValueInr,
+      cgstInr,
+      sgstInr,
+      igstInr,
+      totalInr,
+    };
+  }, [effectiveOrderNumber, snapshot, liveOrder, totalInr]);
 
   const handleSubmitReview = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -461,6 +575,17 @@ export function OrderConfirmedClient({
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
 
+            {printableBillData ? (
+              <button
+                type="button"
+                onClick={() => setBillModalOpen(true)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[#F3D3AD] bg-white px-5 py-3 text-xs font-bold tracking-[0.15em] uppercase text-[#461D28] transition-colors hover:bg-[#F3EADD]"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Print / Download GST Bill
+              </button>
+            ) : null}
+
             {snapshot?.paymentMethod === "cod" && snapshot?.codWhatsappConfirm ? (
               <a
                 href={safeClientHref(
@@ -498,9 +623,21 @@ export function OrderConfirmedClient({
                     Silk Mark certified &amp; insured heirloom packaging
                   </p>
                 </div>
-                <span className="border border-[#E7DED2] bg-[#F3EADD] px-3 py-1 font-mono text-xs font-bold text-[#461D28]">
-                  {effectiveOrderNumber}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="border border-[#E7DED2] bg-[#F3EADD] px-3 py-1 font-mono text-xs font-bold text-[#461D28]">
+                    {effectiveOrderNumber}
+                  </span>
+                  {printableBillData ? (
+                    <button
+                      type="button"
+                      onClick={() => setBillModalOpen(true)}
+                      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 border border-[#461D28] bg-white px-3 py-1 text-[11px] font-bold tracking-[0.12em] uppercase text-[#461D28] hover:bg-[#F3EADD]"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      Print Bill
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               {displayItems.length > 0 ? (
@@ -838,6 +975,11 @@ export function OrderConfirmedClient({
           </div>
         </div>
       </section>
+
+      <PrintableOrderBillModal
+        bill={billModalOpen ? printableBillData : null}
+        onClose={() => setBillModalOpen(false)}
+      />
     </div>
   );
 }

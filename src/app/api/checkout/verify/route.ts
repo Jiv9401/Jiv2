@@ -7,6 +7,7 @@ import {
   decrementSupabaseStockAndCoupon,
   recordDemoPurchaseAnalytics,
 } from "@/lib/payments/fulfill-order";
+import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
 import { verifyRazorpayPaymentSignature } from "@/lib/payments/razorpay";
 import {
   formatZodError,
@@ -344,6 +345,17 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    await ensureOrderInvoiceRecord({
+      order: {
+        ...order,
+        payment_status: "captured",
+        order_status: "confirmed",
+        razorpay_payment_id: effectivePaymentId,
+      },
+      triggerStatus: "confirmed",
+      adminClient: admin,
+    });
+
     return NextResponse.json({
       verified: true,
       orderNumber: order.order_number,
@@ -431,6 +443,11 @@ export async function POST(request: NextRequest) {
       nowIso,
     });
   }
+
+  await ensureOrderInvoiceRecord({
+    order,
+    triggerStatus: "confirmed",
+  });
 
   return NextResponse.json({
     verified: true,

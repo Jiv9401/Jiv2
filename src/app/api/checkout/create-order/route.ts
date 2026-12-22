@@ -6,6 +6,7 @@ import {
   getCustomerSessionFromCookies,
 } from "@/lib/auth/customer-session";
 import { getBlockedNumbers, getDemoStoreMutable } from "@/lib/data/store";
+import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
 import {
   decrementDemoStockAndCoupon,
   decrementSupabaseStockAndCoupon,
@@ -327,6 +328,46 @@ export async function POST(request: NextRequest) {
           payment_mode: "cod",
         },
       });
+
+      if (initialOrderStatus === "confirmed") {
+        const codOrderRecord: Order = {
+          id: orderId,
+          order_number: orderNumber,
+          user_id: resolvedOrderUserId,
+          customer_name: address.full_name,
+          customer_email: address.email,
+          customer_phone: address.phone,
+          shipping_address: address,
+          subtotal_inr: breakdown.subtotalInr,
+          customization_total_inr: breakdown.customizationTotalInr,
+          discount_inr: breakdown.discountInr,
+          coupon_code: breakdown.appliedCouponCode,
+          shipping_fee_inr: breakdown.shippingFeeInr,
+          taxable_value_inr: breakdown.taxableValueInr,
+          cgst_inr: breakdown.cgstInr,
+          sgst_inr: breakdown.sgstInr,
+          igst_inr: breakdown.igstInr,
+          total_inr: breakdown.totalInr,
+          razorpay_order_id: rzpOrder.id,
+          razorpay_payment_id: null,
+          payment_method: resolvedPaymentMethod,
+          cod_confirmation_status: codConfirmationStatus,
+          payment_status: "pending",
+          order_status: initialOrderStatus,
+          items: itemRows.map((row, idx) => ({
+            ...row,
+            id: `item-${idx + 1}`,
+          })),
+          shipment: null,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        await ensureOrderInvoiceRecord({
+          order: codOrderRecord,
+          triggerStatus: initialOrderStatus,
+          adminClient: admin,
+        });
+      }
     }
   } else {
     orderId = randomUUID();
@@ -391,6 +432,12 @@ export async function POST(request: NextRequest) {
         paymentMode: "cod",
         nowIso,
       });
+      if (initialOrderStatus === "confirmed") {
+        await ensureOrderInvoiceRecord({
+          order: newOrder,
+          triggerStatus: initialOrderStatus,
+        });
+      }
     }
   }
 
