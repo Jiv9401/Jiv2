@@ -19,7 +19,8 @@ import type { AccountingLedgerEntry, Order } from "@/types/database";
 
 function buildOrderLedgerRows(
   order: Order,
-  nowIso: string
+  nowIso: string,
+  paymentMode: "razorpay" | "upi_direct" = "razorpay"
 ): Omit<AccountingLedgerEntry, "id" | "created_at">[] {
   const entryDate = nowIso.slice(0, 10);
   const state = order.shipping_address?.state?.trim() || "India";
@@ -49,12 +50,15 @@ function buildOrderLedgerRows(
     0
   );
 
-  // Razorpay MDR: 2% + 18% GST on gateway fee
-  const baseMdr = Math.round(order.total_inr * 0.02);
-  const mdrGst = Math.round(baseMdr * 0.18);
+  const isUpiDirect =
+    paymentMode === "upi_direct" || order.payment_method === "upi_prepaid";
+
+  // Razorpay MDR applies only to Razorpay gateway transactions; direct UPI P2P/QR carries ₹0 MDR
+  const baseMdr = isUpiDirect ? 0 : Math.round(order.total_inr * 0.02);
+  const mdrGst = isUpiDirect ? 0 : Math.round(baseMdr * 0.18);
   const totalGatewayFee = baseMdr + mdrGst;
 
-  return [
+  const rows: Omit<AccountingLedgerEntry, "id" | "created_at">[] = [
     {
       entry_date: entryDate,
       order_id: order.id,
@@ -67,20 +71,7 @@ function buildOrderLedgerRows(
       credit_inr: order.total_inr,
       debit_inr: 0,
       gst_component_inr: totalGst,
-      payment_mode: "razorpay",
-      reconciled: false,
-    },
-    {
-      entry_date: entryDate,
-      order_id: order.id,
-      order_number: order.order_number,
-      entry_type: "payment_gateway_fee",
-      category: "Razorpay MDR (2% + GST)",
-      description: `Gateway settlement fee on ${order.order_number}`,
-      credit_inr: 0,
-      debit_inr: totalGatewayFee,
-      gst_component_inr: mdrGst,
-      payment_mode: "razorpay",
+      payment_mode: isUpiDirect ? "upi" : "razorpay",
       reconciled: false,
     },
     {
@@ -97,6 +88,24 @@ function buildOrderLedgerRows(
       reconciled: false,
     },
   ];
+
+  if (!isUpiDirect && totalGatewayFee > 0) {
+    rows.splice(1, 0, {
+      entry_date: entryDate,
+      order_id: order.id,
+      order_number: order.order_number,
+      entry_type: "payment_gateway_fee",
+      category: "Razorpay MDR (2% + GST)",
+      description: `Gateway settlement fee on ${order.order_number}`,
+      credit_inr: 0,
+      debit_inr: totalGatewayFee,
+      gst_component_inr: mdrGst,
+      payment_mode: "razorpay",
+      reconciled: false,
+    });
+  }
+
+  return rows;
 }
 
 export async function POST(request: NextRequest) {
@@ -127,15 +136,21 @@ export async function POST(request: NextRequest) {
 
   const {
     orderId,
+    paymentMode: requestedPaymentMode,
     razorpay_order_id: razorpayOrderId,
     razorpay_payment_id: rawPaymentId,
     razorpay_signature: rawSignature,
+    upi_utr: rawUpiUtr,
     demoBypass: rawDemoBypass,
   } = parsed.data;
 
   const demoBypass = rawDemoBypass === true;
-  const effectivePaymentId = rawPaymentId ?? "";
-  const razorpaySignature = rawSignature ?? "";
+  const isUpiDirectMode = requestedPaymentMode === "upi_direct";
+  const cleanedUpiUtr = rawUpiUtr?.trim().toUpperCase() ?? "";
+  const effectivePaymentId = isUpiDirectMode
+    ? `UPI-UTR-${cleanedUpiUtr}`
+    : (rawPaymentId ?? "");
+  const razorpaySignature = isUpiDirectMode ? "upi_direct" : (rawSignature ?? "");
 
   if (demoBypass) {
     return NextResponse.json(
@@ -145,6 +160,16 @@ export async function POST(request: NextRequest) {
       },
       { status: 403 }
     );
+  } else if (isUpiDirectMode) {
+    if (!cleanedUpiUtr) {
+      return NextResponse.json(
+        {
+          verified: false,
+          error: "UPI Transaction / UTR Reference ID is required.",
+        },
+        { status: 400 }
+      );
+    }
   } else {
     if (!effectivePaymentId || !razorpaySignature) {
       return NextResponse.json(
@@ -203,7 +228,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (isUpiDirectMode && order.payment_method !== "upi_prepaid") {
+      return NextResponse.json(
+        { verified: false, error: "Order was not created for UPI Direct payment." },
+        { status: 400 }
+      );
+    }
+
     if (
+      !isUpiDirectMode &&
       order.razorpay_order_id &&
       order.razorpay_order_id !== razorpayOrderId
     ) {
@@ -215,7 +248,7 @@ export async function POST(request: NextRequest) {
 
     const hasAccess = await verifyCheckoutOrderAccess({
       orderId: order.id,
-      razorpayOrderId,
+      razorpayOrderId: isUpiDirectMode ? "" : razorpayOrderId,
       orderUserId: order.user_id,
       orderPhone: order.customer_phone,
     });
@@ -300,7 +333,11 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (!existingLedger || existingLedger.length === 0) {
-      const entries = buildOrderLedgerRows(order, nowIso);
+      const entries = buildOrderLedgerRows(
+        order,
+        nowIso,
+        isUpiDirectMode ? "upi_direct" : "razorpay"
+      );
       await admin.from("accounting_ledger").insert(entries);
 
       const { data: checkoutEvt } = await admin
@@ -334,7 +371,7 @@ export async function POST(request: NextRequest) {
         metadata: {
           order_number: order.order_number,
           item_count: order.items?.length ?? 0,
-          payment_mode: demoBypass ? "demo" : "razorpay",
+          payment_mode: isUpiDirectMode ? "upi_direct" : "razorpay",
           ...(checkoutMeta.visitor_id
             ? { visitor_id: checkoutMeta.visitor_id }
             : {}),
@@ -376,7 +413,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (order.razorpay_order_id && order.razorpay_order_id !== razorpayOrderId) {
+  if (isUpiDirectMode && order.payment_method !== "upi_prepaid") {
+    return NextResponse.json(
+      { verified: false, error: "Order was not created for UPI Direct payment." },
+      { status: 400 }
+    );
+  }
+
+  if (
+    !isUpiDirectMode &&
+    order.razorpay_order_id &&
+    order.razorpay_order_id !== razorpayOrderId
+  ) {
     return NextResponse.json(
       { verified: false, error: "Razorpay order ID mismatch." },
       { status: 400 }
@@ -385,7 +433,7 @@ export async function POST(request: NextRequest) {
 
   const hasAccess = await verifyCheckoutOrderAccess({
     orderId: order.id,
-    razorpayOrderId,
+    razorpayOrderId: isUpiDirectMode ? "" : razorpayOrderId,
     orderUserId: order.user_id,
     orderPhone: order.customer_phone,
   });
@@ -426,7 +474,8 @@ export async function POST(request: NextRequest) {
   if (!hasRevenueLedger) {
     const entries: AccountingLedgerEntry[] = buildOrderLedgerRows(
       order,
-      nowIso
+      nowIso,
+      isUpiDirectMode ? "upi_direct" : "razorpay"
     ).map((row) => ({
       ...row,
       id: randomUUID(),
@@ -439,7 +488,7 @@ export async function POST(request: NextRequest) {
       firstProductId: order.items[0]?.product_id ?? null,
       itemCount: order.items.length,
       totalInr: order.total_inr,
-      paymentMode: demoBypass ? "demo" : "razorpay",
+      paymentMode: isUpiDirectMode ? "upi_direct" : "razorpay",
       nowIso,
     });
   }

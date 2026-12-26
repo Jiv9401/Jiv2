@@ -8,10 +8,12 @@ import {
   Link2,
   Mail,
   MessageCircle,
+  QrCode,
   Send,
   ShieldCheck,
   Smartphone,
   Truck,
+  Upload,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import type { StoreConfig } from "@/types/database";
@@ -382,9 +384,37 @@ export function AdminPaymentsCodSection({
   const [payments, setPayments] = useState<StoreConfig["payments"]>(() => ({
     ...initialPayments,
   }));
+  const [uploadingUpiQr, setUploadingUpiQr] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleUpiQrUpload(file: File) {
+    setUploadingUpiQr(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "payments");
+      const res = await fetch("/api/admin/media", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "UPI QR upload failed.");
+      }
+      const uploaded = (await res.json()) as { url: string };
+      setPayments((prev) => ({ ...prev, upi_qr_image_url: uploaded.url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "UPI QR upload failed.");
+    } finally {
+      setUploadingUpiQr(false);
+    }
+  }
 
   async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -399,6 +429,11 @@ export function AdminPaymentsCodSection({
           0,
           Math.round(Number(payments.upi_prepaid_discount_inr) || 0)
         ),
+        upi_id: (payments.upi_id || "gevariya19-7@okhdfcbank").trim(),
+        upi_payee_name: (payments.upi_payee_name || "Sanjay Gevariya").trim(),
+        upi_qr_image_url: (
+          payments.upi_qr_image_url || "/images/upi-qr-sanjay-gevariya.jpg"
+        ).trim(),
         cod_enabled: payments.cod_enabled,
         cod_otp_required: payments.cod_otp_required,
         cod_whatsapp_confirm_enabled: payments.cod_whatsapp_confirm_enabled,
@@ -525,6 +560,118 @@ export function AdminPaymentsCodSection({
                     }
                     className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm font-semibold text-[#2D2020] tabular-nums focus:border-[#461D28] focus:outline-none disabled:opacity-50"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 border-t border-[#E7DED2] pt-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="pay-upi-payee"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                    >
+                      Direct UPI Payee Name
+                    </label>
+                    <input
+                      id="pay-upi-payee"
+                      type="text"
+                      maxLength={100}
+                      disabled={!payments.upi_cod_to_prepaid_enabled}
+                      value={payments.upi_payee_name}
+                      onChange={(e) =>
+                        setPayments((prev) => ({
+                          ...prev,
+                          upi_payee_name: e.target.value,
+                        }))
+                      }
+                      placeholder="Sanjay Gevariya"
+                      className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 text-sm text-[#2D2020] focus:border-[#461D28] focus:outline-none disabled:opacity-50"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="pay-upi-id"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                    >
+                      Direct UPI ID (VPA)
+                    </label>
+                    <input
+                      id="pay-upi-id"
+                      type="text"
+                      maxLength={120}
+                      disabled={!payments.upi_cod_to_prepaid_enabled}
+                      value={payments.upi_id}
+                      onChange={(e) =>
+                        setPayments((prev) => ({
+                          ...prev,
+                          upi_id: e.target.value,
+                        }))
+                      }
+                      placeholder="gevariya19-7@okhdfcbank"
+                      className="min-h-10 w-full border border-[#E7DED2] bg-white px-3 font-mono text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none disabled:opacity-50"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[#E7DED2] pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="pay-upi-qr-url"
+                      className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-[#695B53] uppercase"
+                    >
+                      <QrCode
+                        className="h-3.5 w-3.5 text-[#874E2B]"
+                        aria-hidden="true"
+                      />
+                      <span>Direct UPI QR Code Image</span>
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 border border-[#461D28] bg-white px-2.5 py-1 text-[10px] font-bold tracking-[0.1em] text-[#461D28] uppercase hover:bg-[#F3EADD]">
+                      <Upload className="h-3 w-3" aria-hidden="true" />
+                      <span>{uploadingUpiQr ? "Uploading..." : "Upload QR"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        disabled={!payments.upi_cod_to_prepaid_enabled || uploadingUpiQr}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            void handleUpiQrUpload(file);
+                          }
+                          e.target.value = "";
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {payments.upi_qr_image_url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={payments.upi_qr_image_url}
+                        alt="UPI Payment QR Preview"
+                        className="h-16 w-16 shrink-0 border border-[#E7DED2] bg-white object-contain p-1"
+                      />
+                    ) : null}
+                    <input
+                      id="pay-upi-qr-url"
+                      type="text"
+                      disabled={!payments.upi_cod_to_prepaid_enabled}
+                      value={payments.upi_qr_image_url}
+                      onChange={(e) =>
+                        setPayments((prev) => ({
+                          ...prev,
+                          upi_qr_image_url: e.target.value,
+                        }))
+                      }
+                      placeholder="/images/upi-qr-sanjay-gevariya.jpg"
+                      className="min-h-10 flex-1 border border-[#E7DED2] bg-white px-3 font-mono text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none disabled:opacity-50"
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#695B53]">
+                    All checkout UPI Instant Prepaid payments redirect customers directly to{" "}
+                    <span className="font-mono font-semibold text-[#461D28]">
+                      {payments.upi_id || "gevariya19-7@okhdfcbank"}
+                    </span>{" "}
+                    with ₹0 Razorpay MDR deduction.
+                  </p>
                 </div>
               </div>
 

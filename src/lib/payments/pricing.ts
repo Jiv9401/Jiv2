@@ -181,7 +181,8 @@ function resolveAuthoritativeVariant(
 export async function calculateOrderTotals(
   items: CheckoutLineInput[],
   shippingState: string,
-  couponCode?: string | null
+  couponCode?: string | null,
+  paymentMethod: "razorpay" | "upi_prepaid" | "cod" = "razorpay"
 ): Promise<OrderTotalsBreakdown> {
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error("At least one saree must be included in the order.");
@@ -283,6 +284,27 @@ export async function calculateOrderTotals(
     discountInr = couponCheck.discountInr;
     appliedCouponCode = couponCheck.code;
     couponDescription = couponCheck.description;
+  }
+
+  const upiPrepaidConfiguredDiscount =
+    paymentMethod === "upi_prepaid" &&
+    settings.store_config?.payments?.upi_cod_to_prepaid_enabled
+      ? Math.max(
+          0,
+          Math.round(settings.store_config.payments.upi_prepaid_discount_inr || 0)
+        )
+      : 0;
+
+  if (upiPrepaidConfiguredDiscount > 0) {
+    const remainingMerchandise = Math.max(0, merchandiseTotalInr - discountInr);
+    const upiSavings = Math.min(
+      remainingMerchandise,
+      upiPrepaidConfiguredDiscount
+    );
+    discountInr += upiSavings;
+    if (!couponDescription && upiSavings > 0) {
+      couponDescription = "Instant UPI Prepaid Savings";
+    }
   }
 
   const afterDiscountInr = Math.max(0, merchandiseTotalInr - discountInr);

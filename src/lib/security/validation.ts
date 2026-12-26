@@ -191,6 +191,7 @@ export const CreateOrderBodySchema = z
         clickId: optionalSafeText(160),
         referrer: optionalSafeText(300),
         deviceType: z.enum(["mobile", "tablet", "desktop"]).optional(),
+        isReturning: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -217,28 +218,56 @@ export const ValidateCouponBodySchema = z
 export const VerifyCheckoutBodySchema = z
   .object({
     orderId: entityIdSchema,
-    razorpay_order_id: z.string().trim().min(1).max(120),
+    paymentMode: z.enum(["razorpay", "upi_direct"]).optional(),
+    razorpay_order_id: z.string().trim().max(120).optional().default(""),
     razorpay_payment_id: z.string().trim().min(1).max(120).optional(),
     razorpay_signature: z.string().trim().min(1).max(256).optional(),
+    upi_utr: z
+      .string()
+      .trim()
+      .regex(
+        /^[A-Za-z0-9_-]{8,36}$/,
+        "Enter a valid 8–36 character UPI Transaction / UTR ID."
+      )
+      .optional(),
     demoBypass: z.boolean().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (!data.demoBypass) {
-      if (!data.razorpay_payment_id) {
+    if (data.demoBypass) {
+      return;
+    }
+    if (data.paymentMode === "upi_direct") {
+      if (!data.upi_utr) {
         ctx.addIssue({
           code: "custom",
-          path: ["razorpay_payment_id"],
-          message: "razorpay_payment_id is required.",
+          path: ["upi_utr"],
+          message:
+            "Please enter the UPI Transaction / UTR ID from your UPI app.",
         });
       }
-      if (!data.razorpay_signature) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["razorpay_signature"],
-          message: "razorpay_signature is required.",
-        });
-      }
+      return;
+    }
+    if (!data.razorpay_order_id) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["razorpay_order_id"],
+        message: "razorpay_order_id is required.",
+      });
+    }
+    if (!data.razorpay_payment_id) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["razorpay_payment_id"],
+        message: "razorpay_payment_id is required.",
+      });
+    }
+    if (!data.razorpay_signature) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["razorpay_signature"],
+        message: "razorpay_signature is required.",
+      });
     }
   });
 
@@ -1010,6 +1039,19 @@ const StoreConfigPatchSchema = z
           .min(0)
           .max(50_000)
           .optional(),
+        upi_id: z
+          .string()
+          .trim()
+          .max(120)
+          .refine(
+            (val) =>
+              val === "" ||
+              /^[a-zA-Z0-9._-]{2,80}@[a-zA-Z0-9.-]{2,40}$/.test(val),
+            "Enter a valid UPI ID (e.g. gevariya19-7@okhdfcbank)."
+          )
+          .optional(),
+        upi_payee_name: safeText(0, 100).optional(),
+        upi_qr_image_url: optionalStrictSafeUrlOrEmptySchema.optional(),
         cod_enabled: z.boolean().optional(),
         cod_otp_required: z.boolean().optional(),
         cod_whatsapp_confirm_enabled: z.boolean().optional(),

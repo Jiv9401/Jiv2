@@ -394,6 +394,9 @@ export interface StoreConfig {
     razorpay_enabled: boolean;
     upi_cod_to_prepaid_enabled: boolean;
     upi_prepaid_discount_inr: number;
+    upi_id: string;
+    upi_payee_name: string;
+    upi_qr_image_url: string;
     cod_enabled: boolean;
     cod_otp_required: boolean;
     cod_whatsapp_confirm_enabled: boolean;

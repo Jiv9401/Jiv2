@@ -334,6 +334,9 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     razorpay_enabled: true,
     upi_cod_to_prepaid_enabled: true,
     upi_prepaid_discount_inr: 500,
+    upi_id: "gevariya19-7@okhdfcbank",
+    upi_payee_name: "Sanjay Gevariya",
+    upi_qr_image_url: "/images/upi-qr-sanjay-gevariya.jpg",
     cod_enabled: true,
     cod_otp_required: true,
     cod_whatsapp_confirm_enabled: true,
@@ -574,6 +577,21 @@ export function mergeStoreConfigDefaults(
         Number.isFinite(config.payments.upi_prepaid_discount_inr)
           ? config.payments.upi_prepaid_discount_inr
           : base.payments.upi_prepaid_discount_inr,
+      upi_id:
+        typeof config.payments?.upi_id === "string" &&
+        config.payments.upi_id.trim()
+          ? config.payments.upi_id.trim()
+          : base.payments.upi_id,
+      upi_payee_name:
+        typeof config.payments?.upi_payee_name === "string" &&
+        config.payments.upi_payee_name.trim()
+          ? config.payments.upi_payee_name.trim()
+          : base.payments.upi_payee_name,
+      upi_qr_image_url:
+        typeof config.payments?.upi_qr_image_url === "string" &&
+        config.payments.upi_qr_image_url.trim()
+          ? config.payments.upi_qr_image_url.trim()
+          : base.payments.upi_qr_image_url,
       cod_enabled:
         typeof config.payments?.cod_enabled === "boolean"
           ? config.payments.cod_enabled

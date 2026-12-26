@@ -5,7 +5,12 @@ import {
   extractPhoneLast10,
   getCustomerSessionFromCookies,
 } from "@/lib/auth/customer-session";
-import { getBlockedNumbers, getDemoStoreMutable } from "@/lib/data/store";
+import { mergeStoreConfigDefaults } from "@/data/seed";
+import {
+  getBlockedNumbers,
+  getDemoStoreMutable,
+  getSiteSettings,
+} from "@/lib/data/store";
 import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
 import {
   decrementDemoStockAndCoupon,
@@ -109,12 +114,15 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const resolvedPaymentMethod = paymentMethod ?? "razorpay";
+
   let breakdown;
   try {
     breakdown = await calculateOrderTotals(
       normalizedItems,
       address.state,
-      couponCode ?? null
+      couponCode ?? null,
+      resolvedPaymentMethod
     );
   } catch (err) {
     const message =
@@ -132,6 +140,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const settings = await getSiteSettings();
+  const paymentsCfg = mergeStoreConfigDefaults(settings.store_config).payments;
+  const configuredUpiId = (
+    paymentsCfg.upi_id || "gevariya19-7@okhdfcbank"
+  ).trim();
+  const configuredUpiPayeeName = (
+    paymentsCfg.upi_payee_name || "Sanjay Gevariya"
+  ).trim();
+  const configuredUpiQrUrl = (
+    paymentsCfg.upi_qr_image_url || "/images/upi-qr-sanjay-gevariya.jpg"
+  ).trim();
+
+  const isCodOrder = resolvedPaymentMethod === "cod";
+  const isUpiDirectOrder =
+    resolvedPaymentMethod === "upi_prepaid" && configuredUpiId.length > 0;
+
   const orderNumber = generateOrderNumber();
   const resolvedSessionId =
     analyticsAttribution?.sessionId?.trim() || `sess_${orderNumber}`;
@@ -143,29 +167,39 @@ export async function POST(request: NextRequest) {
   const analyticsMetaBase: Record<string, string | number | boolean> = {
     order_number: orderNumber,
     item_count: items.length,
-    payment_mode: paymentMethod ?? "razorpay",
+    payment_mode: isUpiDirectOrder ? "upi_direct" : resolvedPaymentMethod,
     ...(analyticsAttribution?.visitorId
       ? { visitor_id: analyticsAttribution.visitorId }
       : {}),
     ...(analyticsAttribution?.deviceType
       ? { device_type: analyticsAttribution.deviceType }
       : {}),
+    ...(typeof analyticsAttribution?.isReturning === "boolean"
+      ? { is_returning: analyticsAttribution.isReturning }
+      : {}),
   };
 
-  let rzpOrder;
-  try {
-    rzpOrder = await createRazorpayOrder(breakdown.amountPaise, orderNumber, {
-      order_number: orderNumber,
-      customer_email: address.email,
-      shipping_state: address.state,
-    });
-  } catch (err) {
-    console.error("[create-order] Razorpay order creation failed:", err);
-    return NextResponse.json(
-      { error: "Unable to initiate payment order. Please try again." },
-      { status: 502 }
-    );
+  let rzpOrder: { id: string } | null = null;
+  if (!isCodOrder && !isUpiDirectOrder) {
+    try {
+      rzpOrder = await createRazorpayOrder(breakdown.amountPaise, orderNumber, {
+        order_number: orderNumber,
+        customer_email: address.email,
+        shipping_state: address.state,
+      });
+    } catch (err) {
+      console.error("[create-order] Razorpay order creation failed:", err);
+      return NextResponse.json(
+        { error: "Unable to initiate payment order. Please try again." },
+        { status: 502 }
+      );
+    }
   }
+
+  const razorpayOrderIdForDb = rzpOrder?.id ?? null;
+  const checkoutCookieRefId =
+    rzpOrder?.id ??
+    (isUpiDirectOrder ? `UPI-${orderNumber}` : `COD-${orderNumber}`);
 
   const nowIso = new Date().toISOString();
   const customerSession = await getCustomerSessionFromCookies().catch(
@@ -176,8 +210,6 @@ export async function POST(request: NextRequest) {
       ? customerSession.userId.trim()
       : null;
 
-  const resolvedPaymentMethod = paymentMethod ?? "razorpay";
-  const isCodOrder = resolvedPaymentMethod === "cod";
   const codConfirmationStatus = isCodOrder ? "pending" : null;
   const initialOrderStatus = isCodOrder ? "confirmed" : "pending";
 
@@ -228,7 +260,7 @@ export async function POST(request: NextRequest) {
         sgst_inr: breakdown.sgstInr,
         igst_inr: breakdown.igstInr,
         total_inr: breakdown.totalInr,
-        razorpay_order_id: rzpOrder.id,
+        razorpay_order_id: razorpayOrderIdForDb,
         razorpay_payment_id: null,
         payment_method: resolvedPaymentMethod,
         cod_confirmation_status: codConfirmationStatus,
@@ -348,7 +380,7 @@ export async function POST(request: NextRequest) {
           sgst_inr: breakdown.sgstInr,
           igst_inr: breakdown.igstInr,
           total_inr: breakdown.totalInr,
-          razorpay_order_id: rzpOrder.id,
+          razorpay_order_id: razorpayOrderIdForDb,
           razorpay_payment_id: null,
           payment_method: resolvedPaymentMethod,
           cod_confirmation_status: codConfirmationStatus,
@@ -408,7 +440,7 @@ export async function POST(request: NextRequest) {
       sgst_inr: breakdown.sgstInr,
       igst_inr: breakdown.igstInr,
       total_inr: breakdown.totalInr,
-      razorpay_order_id: rzpOrder.id,
+      razorpay_order_id: razorpayOrderIdForDb,
       razorpay_payment_id: null,
       payment_method: resolvedPaymentMethod,
       cod_confirmation_status: codConfirmationStatus,
@@ -443,10 +475,28 @@ export async function POST(request: NextRequest) {
 
   await createCheckoutOrderCookie({
     orderId,
-    razorpayOrderId: rzpOrder.id,
+    razorpayOrderId: checkoutCookieRefId,
     userId: resolvedOrderUserId,
     phoneLast10: customerPhoneLast10 || null,
   });
+
+  const upiPayment = isUpiDirectOrder
+    ? {
+        upiId: configuredUpiId,
+        payeeName: configuredUpiPayeeName,
+        qrImageUrl: configuredUpiQrUrl,
+        amountInr: breakdown.totalInr,
+        upiUri: `upi://pay?pa=${encodeURIComponent(
+          configuredUpiId
+        )}&pn=${encodeURIComponent(
+          configuredUpiPayeeName
+        )}&am=${Number(breakdown.totalInr).toFixed(
+          2
+        )}&cu=INR&tr=${encodeURIComponent(orderNumber)}&tn=${encodeURIComponent(
+          `JIV FASHION Order ${orderNumber}`
+        )}`,
+      }
+    : null;
 
   // Strip private unitCogsInr from public checkout response breakdown
   const publicBreakdown = {
@@ -472,14 +522,15 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     orderId,
     orderNumber,
-    razorpayOrderId: rzpOrder.id,
+    razorpayOrderId: razorpayOrderIdForDb ?? "",
     amountPaise: breakdown.amountPaise,
     currency: "INR" as const,
-    keyId: getRazorpayPublicKey(),
+    keyId: isCodOrder || isUpiDirectOrder ? null : getRazorpayPublicKey(),
     demoMode: !isRazorpayConfigured(),
     paymentMethod: resolvedPaymentMethod,
     paymentStatus: "pending" as const,
     orderStatus: initialOrderStatus,
+    upiPayment,
     breakdown: publicBreakdown,
   });
 }
