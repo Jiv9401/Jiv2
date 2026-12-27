@@ -54,9 +54,13 @@ function buildOrderManualInvoicePayload(
   const paymentNote =
     order.payment_method === "cod"
       ? "Cash on Delivery (COD)"
-      : order.razorpay_payment_id
-        ? `Prepaid Razorpay (${order.razorpay_payment_id})`
-        : "Prepaid Online";
+      : order.payment_method === "upi_prepaid"
+        ? order.razorpay_payment_id
+          ? `Direct UPI (${order.razorpay_payment_id})`
+          : "Direct UPI Prepaid"
+        : order.razorpay_payment_id
+          ? `Prepaid Razorpay (${order.razorpay_payment_id})`
+          : "Prepaid Online";
 
   return {
     invoice_number: invoiceNumber,

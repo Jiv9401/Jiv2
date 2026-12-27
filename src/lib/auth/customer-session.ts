@@ -51,6 +51,8 @@ export interface NormalizedIndianPhone {
 export interface CustomerSessionPayload {
   phoneE164: string;
   last10: string;
+  phoneVerified?: boolean;
+  emailVerified?: boolean;
   fullName: string | null;
   email: string | null;
   savedAddress?: ShippingAddress | null;
@@ -211,6 +213,9 @@ export function createCustomerSessionToken(
   const fullPayload: CustomerSessionPayload = {
     phoneE164: payload.phoneE164,
     last10: payload.last10,
+    phoneVerified:
+      payload.phoneVerified ?? /^\d{10}$/.test(payload.last10 ?? ""),
+    emailVerified: payload.emailVerified ?? false,
     fullName: payload.fullName ?? null,
     email: payload.email ?? null,
     savedAddress: payload.savedAddress ?? null,
@@ -277,6 +282,11 @@ export function verifyCustomerSessionToken(
     return {
       phoneE164: parsed.phoneE164,
       last10: parsed.last10,
+      phoneVerified:
+        typeof parsed.phoneVerified === "boolean"
+          ? parsed.phoneVerified
+          : /^\d{10}$/.test(parsed.last10),
+      emailVerified: parsed.emailVerified === true,
       fullName: typeof parsed.fullName === "string" ? parsed.fullName : null,
       email: typeof parsed.email === "string" ? parsed.email : null,
       savedAddress:
@@ -304,6 +314,9 @@ export async function setCustomerSessionCookie(
   const fullPayload: CustomerSessionPayload = {
     phoneE164: payload.phoneE164,
     last10: payload.last10,
+    phoneVerified:
+      payload.phoneVerified ?? /^\d{10}$/.test(payload.last10 ?? ""),
+    emailVerified: payload.emailVerified ?? false,
     fullName: payload.fullName ?? null,
     email: payload.email ?? null,
     savedAddress: payload.savedAddress ?? null,

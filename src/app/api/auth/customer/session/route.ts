@@ -86,7 +86,9 @@ export async function GET() {
 
   const matchingOrders = await getOrdersForVerifiedCustomer({
     userId: session.userId,
-    verifiedPhoneLast10: session.last10,
+    verifiedPhoneLast10:
+      session.phoneVerified !== false ? session.last10 : null,
+    verifiedEmail: session.emailVerified ? session.email : null,
   });
 
   const currentOrders = matchingOrders
@@ -186,9 +188,16 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
+  const emailStillVerified =
+    Boolean(session.emailVerified) &&
+    Boolean(session.email) &&
+    nextEmail === session.email;
+
   const updated = await setCustomerSessionCookie({
     phoneE164: session.phoneE164,
     last10: session.last10,
+    phoneVerified: session.phoneVerified,
+    emailVerified: emailStillVerified,
     fullName: nextFullName,
     email: nextEmail,
     savedAddress: nextSavedAddress,

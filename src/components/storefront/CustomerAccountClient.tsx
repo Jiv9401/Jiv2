@@ -18,6 +18,7 @@ import {
   FileText,
   Heart,
   LogOut,
+  Mail,
   MapPin,
   Package,
   PackageCheck,
@@ -137,6 +138,7 @@ function formatIndianPhoneDisplay(phoneInput: string): string {
   if (digits.length === 10) {
     return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
   }
+  if (!phoneInput.trim()) return "";
   return phoneInput.startsWith("+") ? phoneInput : `+91 ${phoneInput}`;
 }
 
@@ -231,11 +233,14 @@ export function CustomerAccountClient() {
   const [activeTab, setActiveTab] = useState<AccountTab>("current");
 
   // OTP Login Flow
+  const [authChannel, setAuthChannel] = useState<"sms" | "email">("sms");
   const [otpStep, setOtpStep] = useState<"phone" | "verify">("phone");
   const [phoneInput, setPhoneInput] = useState("");
+  const [emailInput, setEmailInput] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [normalizedPhoneE164, setNormalizedPhoneE164] = useState("");
+  const [verifiedTargetEmail, setVerifiedTargetEmail] = useState("");
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -310,6 +315,45 @@ export function CustomerAccountClient() {
     setAuthError(null);
     setAuthNotice(null);
 
+    if (authChannel === "email") {
+      const cleanedEmail = emailInput.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
+        setAuthError("Please enter a valid email address.");
+        return;
+      }
+
+      setIsSendingOtp(true);
+      try {
+        const res = await fetch("/api/auth/customer/send-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channel: "email",
+            email: cleanedEmail,
+          }),
+        });
+        const data = (await res.json()) as SendOtpResponse & { email?: string };
+        if (!res.ok || data.sent === false) {
+          setAuthError(
+            data.error ?? "Unable to send Email OTP right now. Please try again."
+          );
+          return;
+        }
+
+        setVerifiedTargetEmail(data.email ?? cleanedEmail);
+        setOtpStep("verify");
+        setOtpInput("");
+        setAuthNotice(
+          `6-digit verification OTP sent to ${data.email ?? cleanedEmail}. Check inbox/spam.`
+        );
+      } catch {
+        setAuthError("Network error while sending Email OTP. Please retry.");
+      } finally {
+        setIsSendingOtp(false);
+      }
+      return;
+    }
+
     const cleaned10 = extractLast10Digits(phoneInput);
     if (!/^[6-9]\d{9}$/.test(cleaned10)) {
       setAuthError(
@@ -324,6 +368,7 @@ export function CustomerAccountClient() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          channel: "sms",
           phone: cleaned10,
         }),
       });
@@ -358,20 +403,27 @@ export function CustomerAccountClient() {
       return;
     }
 
-    const cleaned10 = extractLast10Digits(
-      normalizedPhoneE164 || phoneInput
-    );
-
     setIsVerifyingOtp(true);
     try {
+      const payload =
+        authChannel === "email"
+          ? {
+              channel: "email" as const,
+              email: (verifiedTargetEmail || emailInput).trim().toLowerCase(),
+              otp: cleanedOtp,
+              fullName: nameInput.trim() || undefined,
+            }
+          : {
+              channel: "sms" as const,
+              phone: extractLast10Digits(normalizedPhoneE164 || phoneInput),
+              otp: cleanedOtp,
+              fullName: nameInput.trim() || undefined,
+            };
+
       const res = await fetch("/api/auth/customer/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          phone: cleaned10,
-          otp: cleanedOtp,
-          fullName: nameInput.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as VerifyOtpResponse;
 
@@ -560,23 +612,68 @@ export function CustomerAccountClient() {
           <div className="border border-[#E7DED2] bg-white p-5 shadow-[0_24px_60px_-34px_rgba(70,29,40,0.16)] sm:p-8">
             <div className="flex items-center gap-3 border-b border-[#E7DED2] pb-4">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#E7DED2] bg-[#F3EADD] text-[#461D28]">
-                <Phone className="h-5 w-5" aria-hidden="true" />
+                {authChannel === "email" ? (
+                  <Mail className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Phone className="h-5 w-5" aria-hidden="true" />
+                )}
               </span>
               <div className="min-w-0">
                 <h2 className="font-serif text-xl font-semibold text-[#461D28]">
                   {otpStep === "phone"
-                    ? "Mobile OTP Sign In"
+                    ? authChannel === "email"
+                      ? "Email OTP Sign In"
+                      : "Mobile OTP Sign In"
                     : "Enter 6-Digit Verification Code"}
                 </h2>
                 <p className="text-xs text-[#695B53]">
                   {otpStep === "phone"
                     ? "Passwordless authentication for JIV FASHION patrons"
-                    : `Sent to ${formatIndianPhoneDisplay(
-                        normalizedPhoneE164 || phoneInput
-                      )}`}
+                    : authChannel === "email"
+                      ? `Sent to ${verifiedTargetEmail || emailInput}`
+                      : `Sent to ${formatIndianPhoneDisplay(
+                          normalizedPhoneE164 || phoneInput
+                        )}`}
                 </p>
               </div>
             </div>
+
+            {otpStep === "phone" ? (
+              <div className="mt-4 grid grid-cols-2 border border-[#E7DED2] bg-[#FCF9F3] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel("sms");
+                    setAuthError(null);
+                    setAuthNotice(null);
+                  }}
+                  className={cn(
+                    "min-h-9 cursor-pointer text-[11px] font-bold tracking-[0.12em] uppercase transition-colors",
+                    authChannel === "sms"
+                      ? "bg-[#461D28] text-[#F8EDDA]"
+                      : "text-[#695B53] hover:text-[#461D28]"
+                  )}
+                >
+                  Mobile SMS OTP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel("email");
+                    setAuthError(null);
+                    setAuthNotice(null);
+                  }}
+                  className={cn(
+                    "min-h-9 cursor-pointer text-[11px] font-bold tracking-[0.12em] uppercase transition-colors",
+                    authChannel === "email"
+                      ? "bg-[#461D28] text-[#F8EDDA]"
+                      : "text-[#695B53] hover:text-[#461D28]"
+                  )}
+                >
+                  Email OTP
+                </button>
+              </div>
+            ) : null}
 
             {authError ? (
               <div
@@ -603,37 +700,64 @@ export function CustomerAccountClient() {
 
             {otpStep === "phone" ? (
               <form onSubmit={handleSendOtp} className="mt-5 space-y-4">
-                <div>
-                  <label
-                    htmlFor="account-mobile-input"
-                    className="block text-[11px] font-semibold tracking-[0.14em] text-[#461D28] uppercase"
-                  >
-                    Mobile Number *
-                  </label>
-                  <div className="mt-1.5 flex items-stretch border border-[#E7DED2] bg-[#FCF9F3] focus-within:border-[#461D28]">
-                    <span className="inline-flex min-h-11 shrink-0 items-center border-r border-[#E7DED2] bg-[#F3EADD] px-3.5 font-mono text-sm font-semibold text-[#461D28]">
-                      +91
-                    </span>
+                {authChannel === "email" ? (
+                  <div>
+                    <label
+                      htmlFor="account-email-input"
+                      className="block text-[11px] font-semibold tracking-[0.14em] text-[#461D28] uppercase"
+                    >
+                      Email Address *
+                    </label>
                     <input
-                      id="account-mobile-input"
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      maxLength={14}
-                      value={phoneInput}
+                      id="account-email-input"
+                      type="email"
+                      autoComplete="email"
+                      maxLength={254}
+                      value={emailInput}
                       onChange={(e) => {
-                        const raw = e.target.value;
-                        setPhoneInput(raw.replace(/[^\d\s+-]/g, ""));
+                        setEmailInput(e.target.value);
                         setAuthError(null);
                       }}
-                      placeholder="98111 44556"
-                      className="min-h-11 min-w-0 flex-1 bg-transparent px-3.5 font-mono text-sm text-[#2D2020] placeholder:text-[#695B53]/65 focus:outline-none"
+                      placeholder="you@example.com"
+                      className="mt-1.5 min-h-11 w-full border border-[#E7DED2] bg-[#FCF9F3] px-3.5 text-sm text-[#2D2020] placeholder:text-[#695B53]/65 focus:border-[#461D28] focus:outline-none"
                     />
+                    <p className="mt-1.5 text-[11px] text-[#695B53]">
+                      Enter the email address you used at checkout to view your orders &amp; GST bills.
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-[#695B53]">
-                    Enter your 10-digit Indian mobile number used at checkout.
-                  </p>
-                </div>
+                ) : (
+                  <div>
+                    <label
+                      htmlFor="account-mobile-input"
+                      className="block text-[11px] font-semibold tracking-[0.14em] text-[#461D28] uppercase"
+                    >
+                      Mobile Number *
+                    </label>
+                    <div className="mt-1.5 flex items-stretch border border-[#E7DED2] bg-[#FCF9F3] focus-within:border-[#461D28]">
+                      <span className="inline-flex min-h-11 shrink-0 items-center border-r border-[#E7DED2] bg-[#F3EADD] px-3.5 font-mono text-sm font-semibold text-[#461D28]">
+                        +91
+                      </span>
+                      <input
+                        id="account-mobile-input"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        maxLength={14}
+                        value={phoneInput}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setPhoneInput(raw.replace(/[^\d\s+-]/g, ""));
+                          setAuthError(null);
+                        }}
+                        placeholder="98111 44556"
+                        className="min-h-11 min-w-0 flex-1 bg-transparent px-3.5 font-mono text-sm text-[#2D2020] placeholder:text-[#695B53]/65 focus:outline-none"
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-[#695B53]">
+                      Enter your 10-digit Indian mobile number used at checkout.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <label
@@ -690,7 +814,7 @@ export function CustomerAccountClient() {
                       }}
                       className="inline-flex min-h-11 items-center px-1 text-[11px] font-semibold tracking-[0.1em] text-[#874E2B] uppercase underline underline-offset-4 hover:text-[#461D28] cursor-pointer"
                     >
-                      Change Number
+                      {authChannel === "email" ? "Change Email" : "Change Number"}
                     </button>
                   </div>
 
@@ -755,12 +879,15 @@ export function CustomerAccountClient() {
                 {customer.fullName || "Valued Patron"}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#F3EADD]/90">
-                <span className="inline-flex items-center gap-1.5 font-mono">
-                  <Phone className="h-3.5 w-3.5 text-[#F8EDDA]" aria-hidden="true" />
-                  {formattedCustomerPhone}
-                </span>
+                {formattedCustomerPhone ? (
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Phone className="h-3.5 w-3.5 text-[#F8EDDA]" aria-hidden="true" />
+                    {formattedCustomerPhone}
+                  </span>
+                ) : null}
                 {customer.email ? (
-                  <span className="[overflow-wrap:anywhere] text-[#F3EADD]/80">
+                  <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere] text-[#F3EADD]/80">
+                    <Mail className="h-3.5 w-3.5 text-[#F8EDDA]" aria-hidden="true" />
                     {customer.email}
                   </span>
                 ) : null}

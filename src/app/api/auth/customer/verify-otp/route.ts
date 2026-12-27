@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   checkOtpVerifyLockout,
+  clearOtpChallengeCookie,
+  extractPhoneLast10,
   normalizeIndianPhone,
   recordOtpVerifyFailure,
   resetOtpVerifyAttempts,
   setCustomerSessionCookie,
+  verifyOtpChallengeCookie,
 } from "@/lib/auth/customer-session";
 import { getOrdersForVerifiedCustomer } from "@/lib/data/store";
+import { isAdminEmailTransportConfigured } from "@/lib/email/mailer";
 import {
   formatZodError,
   VerifyOtpBodySchema,
@@ -40,7 +44,142 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const normalized = normalizeIndianPhone(parsed.data.phone);
+  const { channel, otp } = parsed.data;
+  const providedFullName = pickTrimmedString(parsed.data.fullName);
+
+  // 1. Email OTP Verification Channel
+  if (channel === "email") {
+    const cleanEmail = parsed.data.email!.trim().toLowerCase();
+    const challengeKey = `email:${cleanEmail}`;
+
+    const lockout = checkOtpVerifyLockout(challengeKey);
+    if (!lockout.allowed) {
+      return NextResponse.json(
+        {
+          verified: false,
+          error: `Too many failed OTP attempts. Please try again in ${lockout.retryAfterSeconds} seconds.`,
+          retryAfterSeconds: lockout.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(lockout.retryAfterSeconds) },
+        }
+      );
+    }
+
+    let userId: string | null = null;
+    let supabaseFullName: string | null = null;
+
+    if (isAdminEmailTransportConfigured()) {
+      const ok = await verifyOtpChallengeCookie(challengeKey, otp);
+      if (!ok) {
+        return NextResponse.json(
+          { verified: false, error: "Invalid or expired Email OTP." },
+          { status: 401 }
+        );
+      }
+      await clearOtpChallengeCookie();
+    } else if (isSupabaseConfigured()) {
+      const supabase = await createSupabaseServerClient();
+      if (!supabase) {
+        return NextResponse.json(
+          { verified: false, error: "Supabase client is not configured." },
+          { status: 500 }
+        );
+      }
+
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: otp,
+        type: "email",
+      });
+
+      if (error || !data.user) {
+        const failure = recordOtpVerifyFailure(challengeKey);
+        return NextResponse.json(
+          {
+            verified: false,
+            error: error?.message || "Invalid or expired Email OTP.",
+            remainingAttempts: failure.remainingAttempts,
+          },
+          { status: failure.locked ? 429 : 401 }
+        );
+      }
+
+      resetOtpVerifyAttempts(challengeKey);
+      userId = data.user.id;
+      supabaseFullName = pickTrimmedString(data.user.user_metadata?.full_name);
+    } else {
+      return NextResponse.json(
+        {
+          verified: false,
+          error: "Email verification service is not configured.",
+        },
+        { status: 503 }
+      );
+    }
+
+    let hydratedFullName: string | null = null;
+    let hydratedPhoneE164 = "";
+    let hydratedLast10 = "";
+    let hydratedAddress: ShippingAddress | null = null;
+
+    try {
+      const matchedOrders = await getOrdersForVerifiedCustomer({
+        userId,
+        verifiedEmail: cleanEmail,
+      });
+      const matchedOrder = matchedOrders[0];
+      if (matchedOrder) {
+        hydratedFullName =
+          pickTrimmedString(matchedOrder.customer_name) ??
+          pickTrimmedString(matchedOrder.shipping_address?.full_name);
+        const phoneDigits = extractPhoneLast10(
+          matchedOrder.customer_phone || matchedOrder.shipping_address?.phone
+        );
+        if (phoneDigits) {
+          hydratedLast10 = phoneDigits;
+          hydratedPhoneE164 = `+91${phoneDigits}`;
+        }
+        if (
+          matchedOrder.shipping_address &&
+          typeof matchedOrder.shipping_address === "object"
+        ) {
+          hydratedAddress = matchedOrder.shipping_address;
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    const session = await setCustomerSessionCookie({
+      phoneE164: hydratedPhoneE164,
+      last10: hydratedLast10,
+      phoneVerified: false,
+      emailVerified: true,
+      fullName: providedFullName ?? hydratedFullName ?? supabaseFullName ?? null,
+      email: cleanEmail,
+      savedAddress: hydratedAddress,
+      userId,
+    });
+
+    return NextResponse.json({
+      verified: true,
+      channel: "email",
+      demoMode: false,
+      customer: {
+        phoneE164: session.phoneE164,
+        last10: session.last10,
+        fullName: session.fullName,
+        email: session.email,
+        savedAddress: session.savedAddress ?? null,
+        userId: session.userId ?? null,
+      },
+    });
+  }
+
+  // 2. Mobile SMS OTP Verification Channel
+  const normalized = normalizeIndianPhone(parsed.data.phone ?? "");
   if (!normalized.valid) {
     return NextResponse.json(
       {
@@ -50,8 +189,6 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-
-  const otp = parsed.data.otp;
 
   const lockout = checkOtpVerifyLockout(normalized.last10);
   if (!lockout.allowed) {
@@ -70,71 +207,91 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const useSupabasePhoneOtp =
-    isSupabaseConfigured() && process.env.ENABLE_SUPABASE_PHONE_OTP === "true";
+  const hasDirectSmsGateway = Boolean(
+    (process.env.MSG91_AUTH_KEY?.trim() &&
+      process.env.MSG91_TEMPLATE_ID?.trim()) ||
+      process.env.FAST2SMS_API_KEY?.trim()
+  );
 
-  if (!useSupabasePhoneOtp) {
-    return NextResponse.json(
-      {
-        verified: false,
-        error:
-          "Live SMS OTP service is not configured. Please enable Supabase Phone Auth.",
-      },
-      { status: 503 }
-    );
-  }
+  let userId: string | null = null;
+  let supabaseEmail: string | null = null;
+  let supabaseFullName: string | null = null;
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
-    return NextResponse.json(
-      { verified: false, error: "Supabase client is not configured." },
-      { status: 500 }
-    );
-  }
+  if (hasDirectSmsGateway) {
+    const ok = await verifyOtpChallengeCookie(normalized.last10, otp);
+    if (!ok) {
+      return NextResponse.json(
+        { verified: false, error: "Invalid or expired OTP." },
+        { status: 401 }
+      );
+    }
+    await clearOtpChallengeCookie();
+  } else {
+    const useSupabasePhoneOtp =
+      isSupabaseConfigured() &&
+      process.env.ENABLE_SUPABASE_PHONE_OTP === "true";
 
-  const { data, error } = await supabase.auth.verifyOtp({
-    phone: normalized.e164,
-    token: otp,
-    type: "sms",
-  });
-
-  if (error || !data.user) {
-    const failure = recordOtpVerifyFailure(normalized.last10);
-    if (failure.locked) {
+    if (!useSupabasePhoneOtp) {
       return NextResponse.json(
         {
           verified: false,
-          error: `Too many failed OTP attempts. Please try again in ${failure.retryAfterSeconds} seconds.`,
-          retryAfterSeconds: failure.retryAfterSeconds,
+          error:
+            "Live SMS OTP service is not configured. Configure MSG91 / Fast2SMS or Supabase Phone Auth.",
         },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(failure.retryAfterSeconds),
-          },
-        }
+        { status: 503 }
       );
     }
 
-    return NextResponse.json(
-      {
-        verified: false,
-        error: error?.message || "Invalid or expired OTP.",
-        remainingAttempts: failure.remainingAttempts,
-      },
-      { status: 401 }
-    );
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
+      return NextResponse.json(
+        { verified: false, error: "Supabase client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      phone: normalized.e164,
+      token: otp,
+      type: "sms",
+    });
+
+    if (error || !data.user) {
+      const failure = recordOtpVerifyFailure(normalized.last10);
+      if (failure.locked) {
+        return NextResponse.json(
+          {
+            verified: false,
+            error: `Too many failed OTP attempts. Please try again in ${failure.retryAfterSeconds} seconds.`,
+            retryAfterSeconds: failure.retryAfterSeconds,
+          },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(failure.retryAfterSeconds),
+            },
+          }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          verified: false,
+          error: error?.message || "Invalid or expired OTP.",
+          remainingAttempts: failure.remainingAttempts,
+        },
+        { status: 401 }
+      );
+    }
+
+    resetOtpVerifyAttempts(normalized.last10);
+    userId = data.user.id;
+    supabaseEmail = pickTrimmedString(data.user.email)?.toLowerCase() ?? null;
+    supabaseFullName = pickTrimmedString(data.user.user_metadata?.full_name);
   }
 
-  resetOtpVerifyAttempts(normalized.last10);
-  const userId = data.user.id;
-  const supabaseEmail = pickTrimmedString(data.user.email)?.toLowerCase() ?? null;
-  const supabaseFullName = pickTrimmedString(data.user.user_metadata?.full_name);
-
-  const providedFullName = pickTrimmedString(parsed.data.fullName);
   const rawEmail = pickTrimmedString(parsed.data.email)?.toLowerCase() ?? null;
 
-  // Auto-hydrate customer details & saved shipping address from verified customer orders only
   let hydratedFullName: string | null = null;
   let hydratedEmail: string | null = null;
   let hydratedAddress: ShippingAddress | null = null;
@@ -162,7 +319,7 @@ export async function POST(request: NextRequest) {
       }
     }
   } catch {
-    // Non-fatal: proceed without order auto-hydration
+    // Non-fatal
   }
 
   const resolvedFullName =
@@ -172,6 +329,8 @@ export async function POST(request: NextRequest) {
   const session = await setCustomerSessionCookie({
     phoneE164: normalized.e164,
     last10: normalized.last10,
+    phoneVerified: true,
+    emailVerified: false,
     fullName: resolvedFullName,
     email: resolvedEmail,
     savedAddress: hydratedAddress,
@@ -180,7 +339,8 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     verified: true,
-    demoMode: !useSupabasePhoneOtp,
+    channel: "sms",
+    demoMode: false,
     customer: {
       phoneE164: session.phoneE164,
       last10: session.last10,

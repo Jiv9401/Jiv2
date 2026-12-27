@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
 import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
+import { PrintableShippingLabelModal } from "@/components/shipping/PrintableShippingLabelModal";
 import { orderToPrintableBill } from "@/lib/invoicing/order-bill";
 import type {
   ExchangeReturnPolicy,
@@ -85,8 +86,19 @@ export function AdminOrdersSection({
   >({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [billOrder, setBillOrder] = useState<Order | null>(null);
+  const [awbLabelOrder, setAwbLabelOrder] = useState<Order | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const rawConfiguredPrimary =
+    data.settings.store_config?.couriers?.primary_provider;
+  const configuredPrimaryCourier: DispatchCourier =
+    rawConfiguredPrimary === "shiprocket" ||
+    rawConfiguredPrimary === "shipmozo" ||
+    rawConfiguredPrimary === "delhivery" ||
+    rawConfiguredPrimary === "bluedart"
+      ? rawConfiguredPrimary
+      : "shipmozo";
 
   const filteredOrders = useMemo(() => {
     const q = orderQuery.trim().toLowerCase();
@@ -178,7 +190,8 @@ export function AdminOrdersSection({
   }
 
   async function handleDispatchOrder(orderId: string) {
-    const provider: DispatchCourier = selectedCourier[orderId] ?? "shiprocket";
+    const provider: DispatchCourier =
+      selectedCourier[orderId] ?? configuredPrimaryCourier;
     setBusyOrderId(orderId);
     setError(null);
     setFeedback(null);
@@ -298,11 +311,12 @@ export function AdminOrdersSection({
               {filteredOrders.map((order) => {
                 const rawProvider = order.shipment?.provider;
                 const defaultCourier: DispatchCourier =
+                  rawProvider === "shipmozo" ||
                   rawProvider === "delhivery" ||
                   rawProvider === "bluedart" ||
                   rawProvider === "shiprocket"
                     ? rawProvider
-                    : "shiprocket";
+                    : configuredPrimaryCourier;
                 const courierValue =
                   selectedCourier[order.id] ?? defaultCourier;
                 const isBusy = busyOrderId === order.id;
@@ -521,6 +535,14 @@ export function AdminOrdersSection({
                             >
                               Live Tracker
                             </Link>
+                            <button
+                              type="button"
+                              onClick={() => setAwbLabelOrder(order)}
+                              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#461D28] underline underline-offset-2 hover:text-[#874E2B]"
+                            >
+                              <Printer className="h-3 w-3" aria-hidden="true" />
+                              <span>Print AWB Label</span>
+                            </button>
                           </div>
                         </div>
                       ) : (
@@ -582,6 +604,10 @@ export function AdminOrdersSection({
         bill={billOrder ? orderToPrintableBill(billOrder) : null}
         onClose={() => setBillOrder(null)}
         documentLabel="Company & Customer GST Bill"
+      />
+      <PrintableShippingLabelModal
+        order={awbLabelOrder}
+        onClose={() => setAwbLabelOrder(null)}
       />
     </div>
   );

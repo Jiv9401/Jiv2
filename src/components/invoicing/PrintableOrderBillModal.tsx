@@ -68,10 +68,14 @@ export function PrintableOrderBillModal({
 
   const paymentLabel =
     bill.paymentStatus === "captured"
-      ? "Paid (Verified)"
+      ? bill.paymentMethod === "upi_prepaid"
+        ? "Paid (Direct UPI)"
+        : "Paid (Verified)"
       : bill.paymentMethod === "cod"
         ? "Cash on Delivery (COD)"
-        : bill.paymentStatus;
+        : bill.paymentMethod === "upi_prepaid"
+          ? "Direct UPI"
+          : bill.paymentStatus;
 
   const modalContent = (
     <div

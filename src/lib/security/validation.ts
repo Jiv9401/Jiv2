@@ -273,13 +273,34 @@ export const VerifyCheckoutBodySchema = z
 
 export const SendOtpBodySchema = z
   .object({
-    phone: indianPhoneSchema,
+    channel: z.enum(["sms", "email"]).optional().default("sms"),
+    phone: indianPhoneSchema.optional(),
+    email: emailSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.channel === "email") {
+      if (!data.email) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["email"],
+          message: "Please enter a valid email address.",
+        });
+      }
+    } else if (!data.phone) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["phone"],
+        message: "Please enter a valid 10-digit Indian mobile number.",
+      });
+    }
+  });
 
 export const VerifyOtpBodySchema = z
   .object({
-    phone: indianPhoneSchema,
+    channel: z.enum(["sms", "email"]).optional().default("sms"),
+    phone: indianPhoneSchema.optional(),
+    email: z.union([z.literal(""), z.null(), emailSchema]).optional(),
     otp: z
       .string()
       .trim()
@@ -289,9 +310,25 @@ export const VerifyOtpBodySchema = z
       .transform((val) => sanitizePlainText(val, 120))
       .nullable()
       .optional(),
-    email: z.union([z.literal(""), z.null(), emailSchema]).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.channel === "email") {
+      if (!data.email) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["email"],
+          message: "Please enter a valid email address.",
+        });
+      }
+    } else if (!data.phone) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["phone"],
+        message: "Please enter a valid 10-digit Indian mobile number.",
+      });
+    }
+  });
 
 export const AdminLoginBodySchema = z
   .object({

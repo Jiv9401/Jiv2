@@ -110,31 +110,49 @@ export class ShipmozoAdapter implements CourierAdapter {
     }
 
     const data = (await res.json()) as {
-      result?: string;
+      result?: string | number | boolean;
       data?: {
         order_id?: string;
         awb_number?: string;
         courier_name?: string;
         tracking_url?: string;
-      };
+      } | null;
       message?: string;
     };
 
-    const awbCode =
-      data.data?.awb_number?.trim() ||
-      `SMJIV${deterministicCodeSuffix(input.orderNumber, 7)}`;
-    const shipmentId = data.data?.order_id?.trim() || `SM-${input.orderNumber}`;
+    if (
+      data.result === "0" ||
+      data.result === 0 ||
+      data.result === false ||
+      !data.data ||
+      Array.isArray(data.data)
+    ) {
+      throw new Error(
+        `Shipmozo rejected order dispatch: ${data.message || "Profile verification or courier allocation incomplete."}`
+      );
+    }
+
+    const awbCode = data.data.awb_number?.trim() || "";
+    const shipmentId = data.data.order_id?.trim() || `SM-${input.orderNumber}`;
+    if (!awbCode && !data.data.order_id?.trim()) {
+      throw new Error(
+        `Shipmozo did not return an order or AWB reference: ${data.message || "Check warehouse ID and wallet balance."}`
+      );
+    }
+
+    const resolvedAwb =
+      awbCode || `SM-${deterministicCodeSuffix(input.orderNumber, 7)}`;
     const trackingUrl =
-      (data.data?.tracking_url
+      (data.data.tracking_url
         ? sanitizeSafeUrl(data.data.tracking_url, { allowRelative: false })
         : null) ??
-      `https://app.shipmozo.com/track-order?awb=${encodeURIComponent(awbCode)}`;
+      `https://app.shipmozo.com/track-order?awb=${encodeURIComponent(resolvedAwb)}`;
 
     return {
       provider: this.provider,
       shipmentId,
-      awbCode,
-      courierName: data.data?.courier_name || "Shipmozo Express",
+      awbCode: resolvedAwb,
+      courierName: data.data.courier_name || "Shipmozo Express",
       trackingUrl,
       shippingCostInr: 340,
       status: awbCode ? "manifested" : "label_pending",

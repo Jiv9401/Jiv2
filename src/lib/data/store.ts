@@ -565,6 +565,7 @@ export async function getOrders(): Promise<Order[]> {
 export async function getOrdersForVerifiedCustomer(params: {
   userId?: string | null;
   verifiedPhoneLast10?: string | null;
+  verifiedEmail?: string | null;
 }): Promise<Order[]> {
   const safeUserId =
     typeof params.userId === "string" && isValidUuid(params.userId)
@@ -577,7 +578,15 @@ export async function getOrdersForVerifiedCustomer(params: {
       : "";
   const safeLast10 = /^\d{10}$/.test(rawLast10) ? rawLast10 : null;
 
-  if (!safeUserId && !safeLast10) {
+  const rawEmail =
+    typeof params.verifiedEmail === "string"
+      ? params.verifiedEmail.trim().toLowerCase()
+      : "";
+  const safeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+    ? rawEmail
+    : null;
+
+  if (!safeUserId && !safeLast10 && !safeEmail) {
     return [];
   }
 
@@ -585,8 +594,14 @@ export async function getOrdersForVerifiedCustomer(params: {
     if (safeUserId && order.user_id && order.user_id === safeUserId) {
       return true;
     }
-    if (safeLast10) {
-      return extractPhoneLast10(order.customer_phone) === safeLast10;
+    if (safeLast10 && extractPhoneLast10(order.customer_phone) === safeLast10) {
+      return true;
+    }
+    if (
+      safeEmail &&
+      (order.customer_email ?? "").trim().toLowerCase() === safeEmail
+    ) {
+      return true;
     }
     return false;
   };
@@ -606,20 +621,26 @@ export async function getOrdersForVerifiedCustomer(params: {
     .select("*, items:order_items(*), shipment:shipments(*)")
     .order("created_at", { ascending: false });
 
+  const orClauses: string[] = [];
+  if (safeUserId) {
+    orClauses.push(`user_id.eq.${safeUserId}`);
+  }
   if (safeLast10) {
     const e164 = `+91${safeLast10}`;
     const spaced = `+91 ${safeLast10.slice(0, 5)} ${safeLast10.slice(5)}`;
     const withZero = `0${safeLast10}`;
-    if (safeUserId) {
-      query = query.or(
-        `user_id.eq.${safeUserId},customer_phone.eq.${e164},customer_phone.eq.${spaced},customer_phone.eq.${safeLast10},customer_phone.eq.${withZero}`
-      );
-    } else {
-      query = query.in("customer_phone", [e164, spaced, safeLast10, withZero]);
-    }
-  } else if (safeUserId) {
-    query = query.eq("user_id", safeUserId);
+    orClauses.push(
+      `customer_phone.eq.${e164}`,
+      `customer_phone.eq.${spaced}`,
+      `customer_phone.eq.${safeLast10}`,
+      `customer_phone.eq.${withZero}`
+    );
   }
+  if (safeEmail) {
+    orClauses.push(`customer_email.ilike.${safeEmail}`);
+  }
+
+  query = query.or(orClauses.join(","));
 
   const { data } = await query;
   const rows = (data as Order[] | null) ?? [];
