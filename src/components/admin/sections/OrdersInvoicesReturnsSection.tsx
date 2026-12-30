@@ -36,7 +36,12 @@ import { AdminToggle } from "@/components/admin/AdminToggle";
 import { Card } from "@/components/ui/card";
 import { safeClientHref } from "@/lib/security/client-url";
 
-type DispatchCourier = "shiprocket" | "shipmozo" | "delhivery" | "bluedart";
+type DispatchCourier =
+  | "shiprocket"
+  | "shipmozo"
+  | "delhivery"
+  | "bluedart"
+  | "manual";
 
 const ORDER_STATUS_OPTIONS: readonly OrderStatus[] = [
   "pending",
@@ -83,6 +88,12 @@ export function AdminOrdersSection({
   const [orderQuery, setOrderQuery] = useState("");
   const [selectedCourier, setSelectedCourier] = useState<
     Record<string, DispatchCourier>
+  >({});
+  const [manualAwbByOrder, setManualAwbByOrder] = useState<
+    Record<string, string>
+  >({});
+  const [manualCourierByOrder, setManualCourierByOrder] = useState<
+    Record<string, string>
   >({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [billOrder, setBillOrder] = useState<Order | null>(null);
@@ -192,6 +203,8 @@ export function AdminOrdersSection({
   async function handleDispatchOrder(orderId: string) {
     const provider: DispatchCourier =
       selectedCourier[orderId] ?? configuredPrimaryCourier;
+    const manualAwb = (manualAwbByOrder[orderId] ?? "").trim();
+    const manualCourier = (manualCourierByOrder[orderId] ?? "").trim();
     setBusyOrderId(orderId);
     setError(null);
     setFeedback(null);
@@ -199,7 +212,16 @@ export function AdminOrdersSection({
       const res = await fetch(`/api/admin/orders/${orderId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "dispatch", provider }),
+        body: JSON.stringify({
+          action: "dispatch",
+          provider,
+          ...(provider === "manual" && manualAwb
+            ? { awb_code: manualAwb }
+            : {}),
+          ...(provider === "manual" && manualCourier
+            ? { courier_name: manualCourier }
+            : {}),
+        }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
@@ -314,7 +336,8 @@ export function AdminOrdersSection({
                   rawProvider === "shipmozo" ||
                   rawProvider === "delhivery" ||
                   rawProvider === "bluedart" ||
-                  rawProvider === "shiprocket"
+                  rawProvider === "shiprocket" ||
+                  rawProvider === "manual"
                     ? rawProvider
                     : configuredPrimaryCourier;
                 const courierValue =
@@ -559,11 +582,44 @@ export function AdminOrdersSection({
                             aria-label={`Select courier for ${order.order_number}`}
                             className="min-h-10 border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
                           >
-                            <option value="shiprocket">Shiprocket</option>
                             <option value="shipmozo">Shipmozo</option>
+                            <option value="shiprocket">Shiprocket</option>
                             <option value="delhivery">Delhivery</option>
                             <option value="bluedart">BlueDart</option>
+                            <option value="manual">Manual / Custom AWB</option>
                           </select>
+                          {courierValue === "manual" ? (
+                            <div className="flex flex-wrap gap-1.5 w-full">
+                              <input
+                                type="text"
+                                maxLength={64}
+                                value={manualAwbByOrder[order.id] ?? ""}
+                                onChange={(e) =>
+                                  setManualAwbByOrder((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="AWB # (optional)"
+                                aria-label={`Manual AWB for ${order.order_number}`}
+                                className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 font-mono text-xs text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                maxLength={80}
+                                value={manualCourierByOrder[order.id] ?? ""}
+                                onChange={(e) =>
+                                  setManualCourierByOrder((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Courier name"
+                                aria-label={`Manual courier name for ${order.order_number}`}
+                                className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                              />
+                            </div>
+                          ) : null}
                           <button
                             type="button"
                             disabled={isBusy}

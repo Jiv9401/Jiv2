@@ -12,7 +12,13 @@ import {
   AdminOrderPatchSchema,
   formatZodError,
 } from "@/lib/security/validation";
-import { getCourierAdapter, type CourierProviderName } from "@/lib/shipping";
+import {
+  addDaysIsoDate,
+  deterministicCodeSuffix,
+  getCourierAdapter,
+  type CourierProviderName,
+  type CreateShipmentResult,
+} from "@/lib/shipping";
 import { resolvePartnerTrackingUrl } from "@/lib/shipping/partner-links";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/supabase/auth";
@@ -22,6 +28,7 @@ import type {
   Order,
   OrderStatus,
   Shipment,
+  StoreConfig,
 } from "@/types/database";
 
 type RequestedCourierProvider =
@@ -104,6 +111,136 @@ function canTransitionOrderStatus(from: OrderStatus, to: OrderStatus): boolean {
   return Boolean(allowed?.has(to));
 }
 
+async function createOrderDispatchShipment(params: {
+  order: Order;
+  requestedProvider: RequestedCourierProvider;
+  manualAwbCode?: string;
+  manualCourierName?: string;
+  couriersConfig: StoreConfig["couriers"] | null;
+}): Promise<
+  | {
+      ok: true;
+      dbProvider: Shipment["provider"];
+      shipmentId: string;
+      awbCode: string;
+      courierName: string;
+      trackingUrl: string;
+      shippingCostInr: number;
+      status: Shipment["status"];
+      estimatedDelivery: string | null;
+    }
+  | { ok: false; error: string }
+> {
+  const { order, requestedProvider, manualAwbCode, manualCourierName, couriersConfig } = params;
+  const mapping = DISPATCH_PROVIDER_MAP[requestedProvider];
+
+  if (requestedProvider === "manual") {
+    const suffix = deterministicCodeSuffix(order.order_number, 7);
+    const awbCode = manualAwbCode?.trim().toUpperCase() || `JIVMAN${suffix}`;
+    const courierName =
+      manualCourierName?.trim() || mapping.courierLabelOverride || "Atelier Manual Dispatch";
+    const trackingUrl = resolvePartnerTrackingUrl({
+      provider: couriersConfig?.primary_provider ?? "shipmozo",
+      couriersConfig,
+      awbCode,
+      orderNumber: order.order_number,
+    });
+    return {
+      ok: true,
+      dbProvider: "manual",
+      shipmentId: `MAN-${suffix}`,
+      awbCode,
+      courierName,
+      trackingUrl,
+      shippingCostInr: 0,
+      status: "manifested",
+      estimatedDelivery: addDaysIsoDate(4),
+    };
+  }
+
+  const addr = order.shipping_address ?? {
+    full_name: order.customer_name || "Patron",
+    email: order.customer_email || "",
+    phone: order.customer_phone || "",
+    line1: "India",
+    city: "Mumbai",
+    state: "Maharashtra",
+    pincode: "400001",
+    country: "India",
+  };
+  const items = Array.isArray(order.items) ? order.items : [];
+
+  try {
+    const adapter = getCourierAdapter(mapping.adapterProvider);
+    const result: CreateShipmentResult = await adapter.createShipment({
+      orderId: order.id,
+      orderNumber: order.order_number,
+      customerName: order.customer_name || addr.full_name || "Patron",
+      customerEmail: order.customer_email || addr.email || "",
+      customerPhone: order.customer_phone || addr.phone || "",
+      shippingAddress: {
+        ...addr,
+        full_name: addr.full_name || order.customer_name || "Patron",
+        email: addr.email || order.customer_email || "",
+        phone: addr.phone || order.customer_phone || "",
+        line1: addr.line1 || "India",
+        city: addr.city || "Mumbai",
+        state: addr.state || "Maharashtra",
+        pincode: addr.pincode || "400001",
+        country: addr.country || "India",
+      },
+      items:
+        items.length > 0
+          ? items.map((item) => ({
+              title: item.title,
+              sku: item.sku,
+              quantity: item.quantity,
+              unitPriceInr: item.unit_price_inr,
+            }))
+          : [
+              {
+                title: `JIV FASHION Saree Order ${order.order_number}`,
+                sku: order.order_number,
+                quantity: 1,
+                unitPriceInr: order.total_inr,
+              },
+            ],
+      totalInr: order.total_inr,
+      paymentMode: order.payment_status === "captured" ? "prepaid" : "cod",
+    });
+
+    const courierName = mapping.courierLabelOverride ?? result.courierName;
+    const trackingUrl = resolvePartnerTrackingUrl({
+      provider: mapping.dbProvider,
+      couriersConfig,
+      awbCode: result.awbCode,
+      orderNumber: order.order_number,
+      existingTrackingUrl: result.trackingUrl,
+    });
+
+    return {
+      ok: true,
+      dbProvider: mapping.dbProvider,
+      shipmentId: result.shipmentId,
+      awbCode: result.awbCode,
+      courierName,
+      trackingUrl,
+      shippingCostInr: result.shippingCostInr,
+      status: result.status,
+      estimatedDelivery: result.estimatedDelivery,
+    };
+  } catch (err) {
+    console.error(`[admin/orders/id] ${requestedProvider} dispatch failed:`, err);
+    return {
+      ok: false,
+      error:
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : `Courier dispatch via ${requestedProvider.toUpperCase()} failed.`,
+    };
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -146,8 +283,6 @@ export async function PATCH(
       const couriersConfig = settings?.store_config?.couriers ?? null;
       const requestedProvider: RequestedCourierProvider =
         body.provider ?? couriersConfig?.primary_provider ?? "shipmozo";
-      const mapping = DISPATCH_PROVIDER_MAP[requestedProvider];
-      const adapter = getCourierAdapter(mapping.adapterProvider);
 
       if (isSupabaseConfigured()) {
         const admin = createSupabaseAdminClient();
@@ -192,78 +327,48 @@ export async function PATCH(
           );
         }
 
-        const shipmentResult = await adapter.createShipment({
-          orderId: order.id,
-          orderNumber: order.order_number,
-          customerName: order.customer_name,
-          customerEmail: order.customer_email,
-          customerPhone: order.customer_phone,
-          shippingAddress: order.shipping_address,
-          items: order.items.map((item) => ({
-            title: item.title,
-            sku: item.sku,
-            quantity: item.quantity,
-            unitPriceInr: item.unit_price_inr,
-          })),
-          totalInr: order.total_inr,
-          paymentMode: order.payment_status === "captured" ? "prepaid" : "cod",
+        const dispatchRes = await createOrderDispatchShipment({
+          order,
+          requestedProvider,
+          manualAwbCode: body.awb_code,
+          manualCourierName: body.courier_name,
+          couriersConfig,
         });
 
-        const courierDisplayName =
-          mapping.courierLabelOverride ?? shipmentResult.courierName;
-        const resolvedTrackingUrl = resolvePartnerTrackingUrl({
-          provider: mapping.dbProvider,
-          couriersConfig,
-          awbCode: shipmentResult.awbCode,
-          orderNumber: order.order_number,
-          existingTrackingUrl: shipmentResult.trackingUrl,
-        });
+        if (!dispatchRes.ok) {
+          return NextResponse.json(
+            { error: dispatchRes.error },
+            { status: 502 }
+          );
+        }
 
         const shipmentPayload = {
           order_id: order.id,
-          provider: mapping.dbProvider,
-          shipment_id: shipmentResult.shipmentId,
-          awb_code: shipmentResult.awbCode,
-          courier_name: courierDisplayName,
-          tracking_url: resolvedTrackingUrl,
-          shipping_cost_inr: shipmentResult.shippingCostInr,
-          status: shipmentResult.status,
-          estimated_delivery: shipmentResult.estimatedDelivery,
+          provider: dispatchRes.dbProvider,
+          shipment_id: dispatchRes.shipmentId,
+          awb_code: dispatchRes.awbCode,
+          courier_name: dispatchRes.courierName,
+          tracking_url: dispatchRes.trackingUrl,
+          shipping_cost_inr: dispatchRes.shippingCostInr,
+          status: dispatchRes.status,
+          estimated_delivery: dispatchRes.estimatedDelivery,
           updated_at: nowIso,
         };
 
-        let savedShipment: Shipment | null = null;
+        const { data: upsertedShip, error: shipErr } = await admin
+          .from("shipments")
+          .upsert(shipmentPayload, { onConflict: "order_id" })
+          .select("*")
+          .single();
 
-        if (order.shipment?.id) {
-          const { data: updShip, error: shipErr } = await admin
-            .from("shipments")
-            .update(shipmentPayload)
-            .eq("id", order.shipment.id)
-            .select("*")
-            .single();
-          if (shipErr || !updShip) {
-            console.error("[admin/orders/id] Shipment update error:", shipErr);
-            return NextResponse.json(
-              { error: "Failed to update shipment record." },
-              { status: 500 }
-            );
-          }
-          savedShipment = updShip as Shipment;
-        } else {
-          const { data: insShip, error: shipErr } = await admin
-            .from("shipments")
-            .insert(shipmentPayload)
-            .select("*")
-            .single();
-          if (shipErr || !insShip) {
-            console.error("[admin/orders/id] Shipment insert error:", shipErr);
-            return NextResponse.json(
-              { error: "Failed to create shipment record." },
-              { status: 500 }
-            );
-          }
-          savedShipment = insShip as Shipment;
+        if (shipErr || !upsertedShip) {
+          console.error("[admin/orders/id] Shipment upsert error:", shipErr);
+          return NextResponse.json(
+            { error: shipErr?.message || "Failed to persist shipment record." },
+            { status: 500 }
+          );
         }
+        const savedShipment = upsertedShip as Shipment;
 
         const { error: orderErr } = await admin
           .from("orders")
@@ -294,7 +399,10 @@ export async function PATCH(
         }
 
         let ledgerEntry: AccountingLedgerEntry | null = null;
-        if (!existingCourierLedger || existingCourierLedger.length === 0) {
+        if (
+          dispatchRes.shippingCostInr > 0 &&
+          (!existingCourierLedger || existingCourierLedger.length === 0)
+        ) {
           const { data: insertedLedger, error: ledgerInsErr } = await admin
             .from("accounting_ledger")
             .insert({
@@ -303,11 +411,11 @@ export async function PATCH(
               order_number: order.order_number,
               entry_type: "courier_expense",
               category: "Courier & Insured Shipping",
-              description: `${courierDisplayName} AWB ${shipmentResult.awbCode} — ${order.order_number}`,
+              description: `${dispatchRes.courierName} AWB ${dispatchRes.awbCode} — ${order.order_number}`,
               credit_inr: 0,
-              debit_inr: shipmentResult.shippingCostInr,
+              debit_inr: dispatchRes.shippingCostInr,
               gst_component_inr: Math.round(
-                (shipmentResult.shippingCostInr * 18) / 118
+                (dispatchRes.shippingCostInr * 18) / 118
               ),
               payment_mode: "bank_transfer",
               reconciled: false,
@@ -331,11 +439,17 @@ export async function PATCH(
           updated_at: nowIso,
         };
 
+        await ensureOrderInvoiceRecord({
+          order: updatedOrder,
+          triggerStatus: "shipped",
+          adminClient: admin,
+        });
+
         await recordAdminActivity({
           actor_email: actorEmail,
           action: "dispatched_order",
           section: "Orders & Dispatch",
-          detail: `Dispatched ${order.order_number} via ${courierDisplayName} (AWB ${shipmentResult.awbCode}).`,
+          detail: `Dispatched ${order.order_number} via ${dispatchRes.courierName} (AWB ${dispatchRes.awbCode}).`,
         });
 
         return NextResponse.json({
@@ -367,44 +481,32 @@ export async function PATCH(
         );
       }
 
-      const shipmentResult = await adapter.createShipment({
-        orderId: order.id,
-        orderNumber: order.order_number,
-        customerName: order.customer_name,
-        customerEmail: order.customer_email,
-        customerPhone: order.customer_phone,
-        shippingAddress: order.shipping_address,
-        items: order.items.map((item) => ({
-          title: item.title,
-          sku: item.sku,
-          quantity: item.quantity,
-          unitPriceInr: item.unit_price_inr,
-        })),
-        totalInr: order.total_inr,
-        paymentMode: order.payment_status === "captured" ? "prepaid" : "cod",
+      const dispatchRes = await createOrderDispatchShipment({
+        order,
+        requestedProvider,
+        manualAwbCode: body.awb_code,
+        manualCourierName: body.courier_name,
+        couriersConfig,
       });
 
-      const courierDisplayName =
-        mapping.courierLabelOverride ?? shipmentResult.courierName;
-      const resolvedTrackingUrl = resolvePartnerTrackingUrl({
-        provider: mapping.dbProvider,
-        couriersConfig,
-        awbCode: shipmentResult.awbCode,
-        orderNumber: order.order_number,
-        existingTrackingUrl: shipmentResult.trackingUrl,
-      });
+      if (!dispatchRes.ok) {
+        return NextResponse.json(
+          { error: dispatchRes.error },
+          { status: 502 }
+        );
+      }
 
       const savedShipment: Shipment = {
         id: order.shipment?.id ?? `shp-${randomUUID().slice(0, 8)}`,
         order_id: order.id,
-        provider: mapping.dbProvider,
-        shipment_id: shipmentResult.shipmentId,
-        awb_code: shipmentResult.awbCode,
-        courier_name: courierDisplayName,
-        tracking_url: resolvedTrackingUrl,
-        shipping_cost_inr: shipmentResult.shippingCostInr,
-        status: shipmentResult.status,
-        estimated_delivery: shipmentResult.estimatedDelivery,
+        provider: dispatchRes.dbProvider,
+        shipment_id: dispatchRes.shipmentId,
+        awb_code: dispatchRes.awbCode,
+        courier_name: dispatchRes.courierName,
+        tracking_url: dispatchRes.trackingUrl,
+        shipping_cost_inr: dispatchRes.shippingCostInr,
+        status: dispatchRes.status,
+        estimated_delivery: dispatchRes.estimatedDelivery,
         updated_at: nowIso,
       };
 
@@ -418,7 +520,7 @@ export async function PATCH(
       );
 
       let ledgerEntry: AccountingLedgerEntry | null = null;
-      if (!hasCourierLedger) {
+      if (dispatchRes.shippingCostInr > 0 && !hasCourierLedger) {
         ledgerEntry = {
           id: `led-${randomUUID().slice(0, 8)}`,
           entry_date: nowIso.slice(0, 10),
@@ -426,11 +528,11 @@ export async function PATCH(
           order_number: order.order_number,
           entry_type: "courier_expense",
           category: "Courier & Insured Shipping",
-          description: `${courierDisplayName} AWB ${shipmentResult.awbCode} — ${order.order_number}`,
+          description: `${dispatchRes.courierName} AWB ${dispatchRes.awbCode} — ${order.order_number}`,
           credit_inr: 0,
-          debit_inr: shipmentResult.shippingCostInr,
+          debit_inr: dispatchRes.shippingCostInr,
           gst_component_inr: Math.round(
-            (shipmentResult.shippingCostInr * 18) / 118
+            (dispatchRes.shippingCostInr * 18) / 118
           ),
           payment_mode: "bank_transfer",
           reconciled: false,
@@ -439,11 +541,16 @@ export async function PATCH(
         demoStore.ledger.unshift(ledgerEntry);
       }
 
+      await ensureOrderInvoiceRecord({
+        order,
+        triggerStatus: "shipped",
+      });
+
       await recordAdminActivity({
         actor_email: actorEmail,
         action: "dispatched_order",
         section: "Orders & Dispatch",
-        detail: `Dispatched ${order.order_number} via ${courierDisplayName} (AWB ${shipmentResult.awbCode}).`,
+        detail: `Dispatched ${order.order_number} via ${dispatchRes.courierName} (AWB ${dispatchRes.awbCode}).`,
       });
 
       return NextResponse.json({

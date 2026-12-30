@@ -865,6 +865,13 @@ export const AdminOrderPatchSchema = z
     provider: z
       .enum(["shiprocket", "shipmozo", "delhivery", "bluedart", "manual"])
       .optional(),
+    awb_code: z
+      .string()
+      .trim()
+      .max(64)
+      .regex(/^[A-Za-z0-9_-]*$/, "AWB code must contain only letters, numbers, hyphens, or underscores.")
+      .optional(),
+    courier_name: optionalSafeText(80),
   })
   .strict()
   .superRefine((data, ctx) => {
