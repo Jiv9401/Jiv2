@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
+import { isValidUuid } from "@/lib/security/sanitize";
 import { AdminReturnPatchSchema, formatZodError } from "@/lib/security/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { formatSupabaseMutationError } from "@/lib/supabase/errors";
@@ -104,6 +105,112 @@ export async function PATCH(request: NextRequest) {
     console.error("[admin/returns] Unexpected error:", err);
     return NextResponse.json(
       { error: "Failed to update return request." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const session = await requireRole(["admin", "merchandiser", "accountant"]);
+    const id = new URL(request.url).searchParams.get("id")?.trim() ?? "";
+
+    if (!id || id.length > 100) {
+      return NextResponse.json(
+        { error: "Valid return request id is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const store = getDemoStoreMutable();
+      const idx = store.returnRequests.findIndex((req) => req.id === id);
+      if (idx === -1) {
+        return NextResponse.json(
+          { error: "Return/exchange request not found." },
+          { status: 404 }
+        );
+      }
+      const [removed] = store.returnRequests.splice(idx, 1);
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "return_request_deleted",
+        section: "returns",
+        detail: `Deleted ${removed.request_type} request for ${removed.order_number}.`,
+      });
+      return NextResponse.json({ deleted: true, id });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid return request UUID." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Supabase admin client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: existing, error: fetchError } = await admin
+      .from("return_requests")
+      .select("id, order_number, request_type")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json(
+        { error: formatSupabaseMutationError(fetchError, "Failed to look up return request.") },
+        { status: 500 }
+      );
+    }
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Return/exchange request not found." },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await admin
+      .from("return_requests")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: formatSupabaseMutationError(deleteError, "Failed to delete return request.") },
+        { status: 500 }
+      );
+    }
+
+    await recordAdminActivity({
+      actor_email: session.email ?? "admin",
+      action: "return_request_deleted",
+      section: "returns",
+      detail: `Deleted ${existing.request_type} request for ${existing.order_number}.`,
+    });
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    console.error("[admin/returns] Delete error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete return request." },
       { status: 500 }
     );
   }

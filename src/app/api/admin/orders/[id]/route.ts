@@ -7,7 +7,7 @@ import {
   recordAdminActivity,
 } from "@/lib/data/store";
 import { ensureOrderInvoiceRecord } from "@/lib/invoicing/order-invoice";
-import { isValidProductOrCollectionId } from "@/lib/security/sanitize";
+import { isValidProductOrCollectionId, isValidUuid } from "@/lib/security/sanitize";
 import {
   AdminOrderPatchSchema,
   formatZodError,
@@ -875,6 +875,118 @@ export async function PATCH(
     console.error("[admin/orders/id] Unexpected error:", err);
     return NextResponse.json(
       { error: "Failed to update order." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await requireRole(["admin", "accountant"]);
+    const { id } = await context.params;
+
+    if (!isValidProductOrCollectionId(id)) {
+      return NextResponse.json(
+        { error: "Invalid order identifier." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const store = getDemoStoreMutable();
+      const idx = store.orders.findIndex((o) => o.id === id);
+      if (idx === -1) {
+        return NextResponse.json({ error: "Order not found." }, { status: 404 });
+      }
+      const [removed] = store.orders.splice(idx, 1);
+      store.ledger = store.ledger.filter((entry) => entry.order_id !== id);
+      store.returnRequests = store.returnRequests.filter(
+        (req) => req.order_id !== id
+      );
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "order_deleted",
+        section: "orders",
+        detail: `Deleted order ${removed.order_number} (${removed.customer_name}).`,
+      });
+      return NextResponse.json({ deleted: true, id });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid order UUID." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Supabase admin client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: existing, error: fetchError } = await admin
+      .from("orders")
+      .select("id, order_number, customer_name")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json(
+        { error: fetchError.message || "Failed to look up order." },
+        { status: 500 }
+      );
+    }
+    if (!existing) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+
+    await admin.from("accounting_ledger").delete().eq("order_id", id);
+    await admin.from("return_requests").delete().eq("order_id", id);
+    await admin.from("shipments").delete().eq("order_id", id);
+    await admin.from("order_items").delete().eq("order_id", id);
+
+    const { error: deleteError } = await admin
+      .from("orders")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: deleteError.message || "Failed to delete order." },
+        { status: 500 }
+      );
+    }
+
+    await recordAdminActivity({
+      actor_email: session.email ?? "admin",
+      action: "order_deleted",
+      section: "orders",
+      detail: `Deleted order ${existing.order_number} (${existing.customer_name}).`,
+    });
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    console.error("[admin/orders/id] Delete error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete order." },
       { status: 500 }
     );
   }

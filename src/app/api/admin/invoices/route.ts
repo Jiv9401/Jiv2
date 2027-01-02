@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeIndianPhone } from "@/lib/auth/customer-session";
 import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
+import { isValidUuid } from "@/lib/security/sanitize";
 import {
   AdminInvoiceCreateSchema,
   formatZodError,
@@ -203,6 +204,112 @@ export async function POST(request: NextRequest) {
     console.error("[admin/invoices] Unexpected error:", err);
     return NextResponse.json(
       { error: "Failed to create invoice." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const session = await requireRole(["admin", "accountant"]);
+    const id = new URL(request.url).searchParams.get("id")?.trim() ?? "";
+
+    if (!id || id.length > 100) {
+      return NextResponse.json(
+        { error: "Valid invoice id is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const store = getDemoStoreMutable();
+      const idx = store.manualInvoices.findIndex((inv) => inv.id === id);
+      if (idx === -1) {
+        return NextResponse.json(
+          { error: "Invoice or quotation not found." },
+          { status: 404 }
+        );
+      }
+      const [removed] = store.manualInvoices.splice(idx, 1);
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "invoice_deleted",
+        section: "invoices",
+        detail: `Deleted ${removed.doc_type} ${removed.invoice_number}.`,
+      });
+      return NextResponse.json({ deleted: true, id });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid invoice UUID." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Supabase admin client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: existing, error: fetchError } = await admin
+      .from("manual_invoices")
+      .select("id, invoice_number, doc_type")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json(
+        { error: formatSupabaseMutationError(fetchError, "Failed to look up invoice.") },
+        { status: 500 }
+      );
+    }
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Invoice or quotation not found." },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await admin
+      .from("manual_invoices")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: formatSupabaseMutationError(deleteError, "Failed to delete invoice.") },
+        { status: 500 }
+      );
+    }
+
+    await recordAdminActivity({
+      actor_email: session.email ?? "admin",
+      action: "invoice_deleted",
+      section: "invoices",
+      detail: `Deleted ${existing.doc_type} ${existing.invoice_number}.`,
+    });
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    console.error("[admin/invoices] Delete error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete invoice." },
       { status: 500 }
     );
   }

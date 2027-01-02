@@ -11,6 +11,7 @@ import {
   safeSlugSegment,
 } from "@/lib/security/client-url";
 import type { SareeReelConfig } from "@/types/database";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 
 const FALLBACK_REEL_POSTER =
   "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85";
@@ -73,30 +74,17 @@ function normalizeShowcaseReels(
 
 const DEFAULT_REELS: SareeMotionReel[] = [
   {
-    id: "reel-bridal-katan",
-    title: "Bridal Katan Drape",
+    id: "reel-banarasi-katan",
+    title: "Kadhua Banarasi Drape",
     subtitle: "Varanasi Pit-Loom",
     origin: "2G Antique Zari • 5.5m",
     drapeNote:
       "Crisp two-ply mulberry pleats that fall cleanly from shoulder pallu to floor-sweeping border.",
-    href: "/collections/bridal",
+    href: "/collections/banarasi",
     posterImage:
       "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85",
     videoUrl: null,
     durationLabel: "0:18",
-  },
-  {
-    id: "reel-temple-fall",
-    title: "Temple Border Fall",
-    subtitle: "Kanchipuram Korvai",
-    origin: "Three-Shuttle Silk • 6.4m",
-    drapeNote:
-      "Hand-interlocked temple gopuram borders lending architectural poise to every bridal step.",
-    href: "/collections/kanjeevaram",
-    posterImage:
-      "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=1000&q=85",
-    videoUrl: null,
-    durationLabel: "0:22",
   },
   {
     id: "reel-mulberry-organza",
@@ -110,19 +98,6 @@ const DEFAULT_REELS: SareeMotionReel[] = [
       "https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1000&q=85",
     videoUrl: null,
     durationLabel: "0:16",
-  },
-  {
-    id: "reel-evening-tissue",
-    title: "Evening Tissue Sheen",
-    subtitle: "Chanderi & Varanasi",
-    origin: "Molten Zari Tissue • 5.5m",
-    drapeNote:
-      "Liquid metallic silk weft engineered to reflect warm candlelight across evening receptions.",
-    href: "/collections/party-wear",
-    posterImage:
-      "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85",
-    videoUrl: null,
-    durationLabel: "0:20",
   },
 ];
 
@@ -213,11 +188,25 @@ function ReelVideoMedia({
 
 export function SareeVideoShowcase({ reels }: SareeVideoShowcaseProps) {
   const shouldReduceMotion = useReducedMotion();
+  const { config } = useStorefrontConfig();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
 
-  const safeReels = useMemo(() => normalizeShowcaseReels(reels), [reels]);
+  const safeReels = useMemo(() => {
+    const normalized = normalizeShowcaseReels(reels);
+    if (!config.loaded || config.collections.length === 0) return normalized;
+    const activeSlugs = new Set(
+      config.collections.map((c) => c.slug.trim().toLowerCase())
+    );
+    const filtered = normalized.filter((reel) => {
+      const m = reel.href.trim().toLowerCase().match(/^\/collections\/([^/?#]+)/);
+      return !m?.[1] || activeSlugs.has(m[1]);
+    });
+    return filtered.length > 0
+      ? filtered
+      : normalized.map((reel) => ({ ...reel, href: "/collections" }));
+  }, [reels, config.loaded, config.collections]);
   const motionEnabled = isPlaying && !shouldReduceMotion;
 
   useEffect(() => {

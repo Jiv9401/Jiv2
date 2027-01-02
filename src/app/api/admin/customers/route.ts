@@ -11,6 +11,8 @@ import {
   getOrders,
   recordAdminActivity,
 } from "@/lib/data/store";
+import { deleteSignedInCustomer } from "@/lib/data/customer-signins";
+import { isValidUuid } from "@/lib/security/sanitize";
 import {
   AdminCustomerActionSchema,
   formatZodError,
@@ -317,6 +319,146 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({ enquiry: updated });
+    }
+
+    if (data.action === "delete_enquiry") {
+      if (isSupabaseConfigured()) {
+        if (!isValidUuid(data.id)) {
+          return NextResponse.json({ error: "Invalid enquiry UUID." }, { status: 400 });
+        }
+        const admin = createSupabaseAdminClient();
+        if (!admin) {
+          return NextResponse.json({ error: "Storage service is not configured." }, { status: 500 });
+        }
+        const { error } = await admin
+          .from("customer_enquiries")
+          .delete()
+          .eq("id", data.id);
+        if (error) {
+          return NextResponse.json({ error: "Failed to delete enquiry." }, { status: 500 });
+        }
+      } else {
+        const demoStore = getDemoStoreMutable();
+        const before = demoStore.enquiries.length;
+        demoStore.enquiries = demoStore.enquiries.filter((e) => e.id !== data.id);
+        if (demoStore.enquiries.length === before) {
+          return NextResponse.json({ error: "Enquiry not found." }, { status: 404 });
+        }
+      }
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "enquiry_deleted",
+        section: "customers",
+        detail: `Deleted customer enquiry (${data.id}).`,
+      });
+      return NextResponse.json({ deleted: true, id: data.id });
+    }
+
+    if (data.action === "delete_subscriber") {
+      if (isSupabaseConfigured()) {
+        if (!isValidUuid(data.id)) {
+          return NextResponse.json({ error: "Invalid subscriber UUID." }, { status: 400 });
+        }
+        const admin = createSupabaseAdminClient();
+        if (!admin) {
+          return NextResponse.json({ error: "Storage service is not configured." }, { status: 500 });
+        }
+        const { error } = await admin
+          .from("newsletter_subscribers")
+          .delete()
+          .eq("id", data.id);
+        if (error) {
+          return NextResponse.json({ error: "Failed to delete newsletter subscriber." }, { status: 500 });
+        }
+      } else {
+        const demoStore = getDemoStoreMutable();
+        const before = demoStore.subscribers.length;
+        demoStore.subscribers = demoStore.subscribers.filter((s) => s.id !== data.id);
+        if (demoStore.subscribers.length === before) {
+          return NextResponse.json({ error: "Subscriber not found." }, { status: 404 });
+        }
+      }
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "subscriber_deleted",
+        section: "customers",
+        detail: `Deleted newsletter subscriber (${data.id}).`,
+      });
+      return NextResponse.json({ deleted: true, id: data.id });
+    }
+
+    if (data.action === "delete_signin") {
+      const removed = await deleteSignedInCustomer(data.id);
+      if (!removed) {
+        return NextResponse.json({ error: "Sign-in record not found." }, { status: 404 });
+      }
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "customer_signin_deleted",
+        section: "signed-in-customers",
+        detail: `Deleted customer sign-in record (${data.id}).`,
+      });
+      return NextResponse.json({ deleted: true, id: data.id });
+    }
+
+    if (data.action === "delete_customer") {
+      const targetLast10 = data.phone ? extractPhoneLast10(data.phone) : "";
+      const targetEmail = data.email?.trim().toLowerCase() ?? "";
+      const allOrders = await getOrders();
+      const matchingOrderIds = allOrders
+        .filter((order) => {
+          const ordLast10 = extractPhoneLast10(order.customer_phone);
+          const ordEmail = order.customer_email?.trim().toLowerCase() ?? "";
+          const matchPhone = Boolean(targetLast10 && ordLast10 === targetLast10);
+          const matchEmail = Boolean(targetEmail && ordEmail === targetEmail);
+          return matchPhone || matchEmail;
+        })
+        .map((order) => order.id);
+
+      if (matchingOrderIds.length > 0) {
+        if (isSupabaseConfigured()) {
+          const admin = createSupabaseAdminClient();
+          if (!admin) {
+            return NextResponse.json({ error: "Storage service is not configured." }, { status: 500 });
+          }
+          await admin.from("accounting_ledger").delete().in("order_id", matchingOrderIds);
+          await admin.from("return_requests").delete().in("order_id", matchingOrderIds);
+          await admin.from("shipments").delete().in("order_id", matchingOrderIds);
+          await admin.from("order_items").delete().in("order_id", matchingOrderIds);
+          const { error: deleteOrdersErr } = await admin
+            .from("orders")
+            .delete()
+            .in("id", matchingOrderIds);
+          if (deleteOrdersErr) {
+            return NextResponse.json(
+              { error: deleteOrdersErr.message || "Failed to delete customer orders." },
+              { status: 500 }
+            );
+          }
+        } else {
+          const idSet = new Set(matchingOrderIds);
+          const demoStore = getDemoStoreMutable();
+          demoStore.orders = demoStore.orders.filter((o) => !idSet.has(o.id));
+          demoStore.ledger = demoStore.ledger.filter(
+            (l) => !l.order_id || !idSet.has(l.order_id)
+          );
+          demoStore.returnRequests = demoStore.returnRequests.filter(
+            (r) => !idSet.has(r.order_id)
+          );
+        }
+      }
+
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "customer_deleted",
+        section: "customers",
+        detail: `Deleted customer (${targetLast10 || targetEmail}) and ${matchingOrderIds.length} associated order(s).`,
+      });
+
+      return NextResponse.json({
+        deleted: true,
+        deletedOrdersCount: matchingOrderIds.length,
+      });
     }
 
     // whatsapp_broadcast

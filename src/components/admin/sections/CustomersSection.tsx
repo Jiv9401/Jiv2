@@ -12,9 +12,15 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Users,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
+import {
+  matchesAdminDateRange,
+  type AdminDateRangePreset,
+} from "@/lib/admin/date-filters";
+import { AdminDateFilterBar } from "@/components/admin/AdminDateFilterBar";
 import { formatINR } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 
@@ -38,6 +44,7 @@ export function AdminCustomersSection({
 }: AdminCustomersSectionProps) {
   const [subTab, setSubTab] = useState<CustomersSubTab>("customers");
   const [query, setQuery] = useState("");
+  const [dateRange, setDateRange] = useState<AdminDateRangePreset>("all");
   const [enquiryFilter, setEnquiryFilter] = useState<
     "all" | "open" | "resolved"
   >("all");
@@ -57,20 +64,27 @@ export function AdminCustomersSection({
 
   const filteredCustomers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.customerRecords;
-    return data.customerRecords.filter(
-      (c) =>
+    return data.customerRecords.filter((c) => {
+      if (!matchesAdminDateRange(c.lastOrderDate, dateRange)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         c.customerName.toLowerCase().includes(q) ||
         c.customerEmail.toLowerCase().includes(q) ||
         c.customerPhone.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q) ||
         c.state.toLowerCase().includes(q)
-    );
-  }, [data.customerRecords, query]);
+      );
+    });
+  }, [data.customerRecords, dateRange, query]);
 
   const filteredEnquiries = useMemo(() => {
     const q = query.trim().toLowerCase();
     return data.enquiries.filter((enq) => {
+      if (!matchesAdminDateRange(enq.created_at, dateRange)) {
+        return false;
+      }
       if (enquiryFilter !== "all" && enq.status !== enquiryFilter) {
         return false;
       }
@@ -82,25 +96,33 @@ export function AdminCustomersSection({
         enq.message.toLowerCase().includes(q)
       );
     });
-  }, [data.enquiries, enquiryFilter, query]);
+  }, [data.enquiries, dateRange, enquiryFilter, query]);
 
   const filteredSubscribers = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.subscribers;
-    return data.subscribers.filter(
-      (s) =>
+    return data.subscribers.filter((s) => {
+      if (!matchesAdminDateRange(s.created_at, dateRange)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         s.email.toLowerCase().includes(q) || s.source.toLowerCase().includes(q)
-    );
-  }, [data.subscribers, query]);
+      );
+    });
+  }, [data.subscribers, dateRange, query]);
 
   const filteredBlocked = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.blockedNumbers;
-    return data.blockedNumbers.filter(
-      (b) =>
+    return data.blockedNumbers.filter((b) => {
+      if (!matchesAdminDateRange(b.blocked_at, dateRange)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         b.phone.toLowerCase().includes(q) || b.reason.toLowerCase().includes(q)
-    );
-  }, [data.blockedNumbers, query]);
+      );
+    });
+  }, [data.blockedNumbers, dateRange, query]);
 
   async function callCustomersApi(payload: Record<string, unknown>) {
     const res = await fetch("/api/admin/customers", {
@@ -217,6 +239,74 @@ export function AdminCustomersSection({
     }
   }
 
+  async function handleDeleteCustomer(cust: AdminDashboardPayload["customerRecords"][number]) {
+    if (
+      !window.confirm(
+        `Delete customer "${cust.customerName}" and their ${cust.ordersCount} order(s) permanently?`
+      )
+    ) {
+      return;
+    }
+    setBusyKey(`del-cust-${cust.key}`);
+    setFeedback(null);
+    setError(null);
+    try {
+      await callCustomersApi({
+        action: "delete_customer",
+        ...(cust.customerPhone ? { phone: cust.customerPhone } : {}),
+        ...(cust.customerEmail ? { email: cust.customerEmail } : {}),
+      });
+      setFeedback(`Deleted customer "${cust.customerName}" and associated order records.`);
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete customer"
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeleteEnquiry(id: string, name: string) {
+    if (!window.confirm(`Delete enquiry from "${name}" permanently?`)) {
+      return;
+    }
+    setBusyKey(`del-enq-${id}`);
+    setFeedback(null);
+    setError(null);
+    try {
+      await callCustomersApi({ action: "delete_enquiry", id });
+      setFeedback(`Deleted enquiry from ${name}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete enquiry"
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeleteSubscriber(id: string, email: string) {
+    if (!window.confirm(`Delete newsletter subscriber "${email}"?`)) {
+      return;
+    }
+    setBusyKey(`del-sub-${id}`);
+    setFeedback(null);
+    setError(null);
+    try {
+      await callCustomersApi({ action: "delete_subscriber", id });
+      setFeedback(`Removed ${email} from newsletter subscribers.`);
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to delete subscriber"
+      );
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function handleCopySubscribers() {
     try {
       const list = data.subscribers.map((s) => s.email).join(", ");
@@ -327,6 +417,8 @@ export function AdminCustomersSection({
         })}
       </div>
 
+      <AdminDateFilterBar value={dateRange} onChange={setDateRange} />
+
       {feedback ? (
         <div className="border border-[#461D28]/30 bg-[#F3EADD] px-4 py-3 text-xs font-semibold text-[#461D28]">
           {feedback}
@@ -398,39 +490,55 @@ export function AdminCustomersSection({
                         </p>
                       </td>
                       <td className="py-3.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={cust.isBlocked}
-                          disabled={isBusy}
-                          onClick={() => {
-                            void handleToggleCustomerBlock(
-                              cust.customerPhone,
-                              cust.isBlocked,
-                              `cust-${cust.key}`
-                            );
-                          }}
-                          className={`inline-flex min-h-10 items-center gap-1.5 border px-3 py-1.5 text-[11px] font-bold tracking-[0.1em] uppercase transition-colors disabled:opacity-50 ${
-                            cust.isBlocked
-                              ? "border-[#31121B] bg-[#31121B] text-[#F8EDDA] hover:bg-[#461D28]"
-                              : "border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30] hover:border-[#8C4A30]"
-                          }`}
-                        >
-                          {cust.isBlocked ? (
-                            <>
-                              <ShieldCheck
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                              <span>Blocked · Unblock</span>
-                            </>
-                          ) : (
-                            <>
-                              <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Block Number</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={cust.isBlocked}
+                            disabled={isBusy}
+                            onClick={() => {
+                              void handleToggleCustomerBlock(
+                                cust.customerPhone,
+                                cust.isBlocked,
+                                `cust-${cust.key}`
+                              );
+                            }}
+                            className={`inline-flex min-h-10 items-center gap-1.5 border px-3 py-1.5 text-[11px] font-bold tracking-[0.1em] uppercase transition-colors disabled:opacity-50 ${
+                              cust.isBlocked
+                                ? "border-[#31121B] bg-[#31121B] text-[#F8EDDA] hover:bg-[#461D28]"
+                                : "border-[#E7DED2] bg-[#FCF9F3] text-[#8C4A30] hover:border-[#8C4A30]"
+                            }`}
+                          >
+                            {cust.isBlocked ? (
+                              <>
+                                <ShieldCheck
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Blocked · Unblock</span>
+                              </>
+                            ) : (
+                              <>
+                                <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Block Number</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyKey === `del-cust-${cust.key}`}
+                            onClick={() => void handleDeleteCustomer(cust)}
+                            className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold tracking-[0.08em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {busyKey === `del-cust-${cust.key}`
+                                ? "..."
+                                : "Delete"}
+                            </span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -563,6 +671,20 @@ export function AdminCustomersSection({
                       />
                       <span>{isOpen ? "Resolve" : "Reopen"}</span>
                     </button>
+
+                    <button
+                      type="button"
+                      disabled={busyKey === `del-enq-${enq.id}`}
+                      onClick={() =>
+                        void handleDeleteEnquiry(enq.id, enq.name)
+                      }
+                      className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-3 text-xs font-bold tracking-[0.1em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {busyKey === `del-enq-${enq.id}` ? "..." : "Delete"}
+                      </span>
+                    </button>
                   </div>
                 </div>
               );
@@ -616,7 +738,8 @@ export function AdminCustomersSection({
                 <tr className="border-b border-[#E7DED2] text-[10px] font-semibold tracking-[0.16em] text-[#695B53] uppercase">
                   <th className="py-3 pr-3">Subscriber Email</th>
                   <th className="py-3 pr-3">Signup Source</th>
-                  <th className="py-3 text-right">Joined Date</th>
+                  <th className="py-3 pr-3 text-right">Joined Date</th>
+                  <th className="py-3 text-right">Delete</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E7DED2]/70">
@@ -630,15 +753,30 @@ export function AdminCustomersSection({
                         {sub.source.replace("_", " ")}
                       </span>
                     </td>
-                    <td className="py-3 text-right text-xs text-[#695B53] tabular-nums">
+                    <td className="py-3 pr-3 text-right text-xs text-[#695B53] tabular-nums">
                       {sub.created_at.slice(0, 10)}
+                    </td>
+                    <td className="py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={busyKey === `del-sub-${sub.id}`}
+                        onClick={() =>
+                          void handleDeleteSubscriber(sub.id, sub.email)
+                        }
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold tracking-[0.08em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {busyKey === `del-sub-${sub.id}` ? "..." : "Delete"}
+                        </span>
+                      </button>
                     </td>
                   </tr>
                 ))}
                 {filteredSubscribers.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={3}
+                      colSpan={4}
                       className="py-8 text-center text-sm text-[#695B53]"
                     >
                       No newsletter sign-ups match your search.

@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   CheckCircle2,
+  Download,
   ExternalLink,
   FileText,
   MessageCircle,
@@ -20,6 +21,11 @@ import {
   XCircle,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
+import {
+  matchesAdminDateRange,
+  type AdminDateRangePreset,
+} from "@/lib/admin/date-filters";
+import { AdminDateFilterBar } from "@/components/admin/AdminDateFilterBar";
 import { PrintableOrderBillModal } from "@/components/invoicing/PrintableOrderBillModal";
 import { PrintableShippingLabelModal } from "@/components/shipping/PrintableShippingLabelModal";
 import { orderToPrintableBill } from "@/lib/invoicing/order-bill";
@@ -85,6 +91,10 @@ export function AdminOrdersSection({
   const [statusFilter, setStatusFilter] = useState<"all" | "cod" | OrderStatus>(
     "all"
   );
+  const [paymentFilter, setPaymentFilter] = useState<
+    "all" | "upi_prepaid" | "razorpay" | "cod"
+  >("all");
+  const [dateRange, setDateRange] = useState<AdminDateRangePreset>("all");
   const [orderQuery, setOrderQuery] = useState("");
   const [selectedCourier, setSelectedCourier] = useState<
     Record<string, DispatchCourier>
@@ -96,6 +106,7 @@ export function AdminOrdersSection({
     Record<string, string>
   >({});
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [billOrder, setBillOrder] = useState<Order | null>(null);
   const [awbLabelOrder, setAwbLabelOrder] = useState<Order | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -114,6 +125,12 @@ export function AdminOrdersSection({
   const filteredOrders = useMemo(() => {
     const q = orderQuery.trim().toLowerCase();
     return data.orders.filter((order) => {
+      if (!matchesAdminDateRange(order.created_at, dateRange)) {
+        return false;
+      }
+      if (paymentFilter !== "all" && order.payment_method !== paymentFilter) {
+        return false;
+      }
       if (statusFilter === "cod") {
         if (order.payment_method !== "cod") return false;
       } else if (
@@ -128,10 +145,126 @@ export function AdminOrdersSection({
         order.customer_name.toLowerCase().includes(q) ||
         order.customer_email.toLowerCase().includes(q) ||
         order.customer_phone.toLowerCase().includes(q) ||
+        (order.shipping_address?.city ?? "").toLowerCase().includes(q) ||
         (order.shipment?.awb_code ?? "").toLowerCase().includes(q)
       );
     });
-  }, [data.orders, statusFilter, orderQuery]);
+  }, [data.orders, dateRange, paymentFilter, statusFilter, orderQuery]);
+
+  const orderSummaryStats = useMemo(() => {
+    let activeRevenue = 0;
+    let readyToDispatch = 0;
+    let pendingCodInr = 0;
+    let pendingCodCount = 0;
+
+    for (const order of filteredOrders) {
+      if (
+        order.order_status !== "cancelled" &&
+        order.order_status !== "refunded"
+      ) {
+        activeRevenue += Number(order.total_inr ?? 0);
+        if (
+          !order.shipment?.awb_code &&
+          order.order_status !== "delivered"
+        ) {
+          readyToDispatch += 1;
+        }
+        if (
+          order.payment_method === "cod" &&
+          order.payment_status !== "captured"
+        ) {
+          pendingCodInr += Number(order.total_inr ?? 0);
+          pendingCodCount += 1;
+        }
+      }
+    }
+
+    return {
+      activeRevenue,
+      readyToDispatch,
+      pendingCodInr,
+      pendingCodCount,
+    };
+  }, [filteredOrders]);
+
+  function handleExportOrdersCsv() {
+    const header = [
+      "Order #",
+      "Date (IST)",
+      "Customer",
+      "Phone",
+      "Email",
+      "City",
+      "State",
+      "Pincode",
+      "Payment Method",
+      "Payment Status",
+      "Order Status",
+      "Total INR",
+      "AWB Code",
+      "Courier",
+    ];
+    const escapeCell = (val: unknown) => {
+      const str = String(val ?? "");
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const rows = filteredOrders.map((ord) => [
+      ord.order_number,
+      new Date(ord.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+      ord.customer_name,
+      ord.customer_phone,
+      ord.customer_email,
+      ord.shipping_address?.city ?? "",
+      ord.shipping_address?.state ?? "",
+      ord.shipping_address?.pincode ?? "",
+      ord.payment_method,
+      ord.payment_status,
+      ord.order_status,
+      ord.total_inr,
+      ord.shipment?.awb_code ?? "",
+      ord.shipment?.courier_name ?? ord.shipment?.provider ?? "",
+    ]);
+    const csv = [header, ...rows]
+      .map((line) => line.map(escapeCell).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `jiv-orders-${dateRange}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleDeleteOrder(order: Order) {
+    if (
+      !window.confirm(
+        `Delete order ${order.order_number} (${order.customer_name})? This also removes its linked shipment and ledger entries.`
+      )
+    ) {
+      return;
+    }
+    setDeletingOrderId(order.id);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete order");
+      }
+      setFeedback(`Deleted order ${order.order_number}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete order");
+    } finally {
+      setDeletingOrderId(null);
+    }
+  }
 
   async function handleOrderStatusChange(
     orderId: string,
@@ -294,7 +427,7 @@ export function AdminOrdersSection({
               aria-label="Filter orders by status"
               className="min-h-10 border border-[#E7DED2] bg-[#FCF9F3] px-3 text-xs font-medium text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
             >
-              <option value="all">All Orders</option>
+              <option value="all">All Statuses</option>
               <option value="cod">COD Only</option>
               {ORDER_STATUS_OPTIONS.map((status) => (
                 <option key={status} value={status}>
@@ -302,6 +435,77 @@ export function AdminOrdersSection({
                 </option>
               ))}
             </select>
+
+            <select
+              value={paymentFilter}
+              onChange={(e) =>
+                setPaymentFilter(
+                  e.target.value as "all" | "upi_prepaid" | "razorpay" | "cod"
+                )
+              }
+              aria-label="Filter orders by payment method"
+              className="min-h-10 border border-[#E7DED2] bg-[#FCF9F3] px-3 text-xs font-medium text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
+            >
+              <option value="all">All Payments</option>
+              <option value="upi_prepaid">Direct UPI</option>
+              <option value="razorpay">Razorpay Online</option>
+              <option value="cod">Cash on Delivery</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={handleExportOrdersCsv}
+              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 border border-[#461D28] bg-[#FCF9F3] px-3 text-xs font-semibold text-[#461D28] uppercase hover:bg-[#F3EADD]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Date Filter Bar & Live Filtered Summary Strip */}
+        <div className="mt-4 space-y-3">
+          <AdminDateFilterBar
+            value={dateRange}
+            onChange={setDateRange}
+            totalCount={data.orders.length}
+            filteredCount={filteredOrders.length}
+            itemLabel="orders"
+          />
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2.5">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#695B53] uppercase">
+                Matching Orders
+              </span>
+              <p className="mt-0.5 font-serif text-xl font-bold text-[#2D2020] tabular-nums">
+                {filteredOrders.length}
+              </p>
+            </div>
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2.5">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#461D28] uppercase">
+                Active Revenue (Period)
+              </span>
+              <p className="mt-0.5 font-serif text-xl font-bold text-[#461D28] tabular-nums">
+                {formatINR(orderSummaryStats.activeRevenue)}
+              </p>
+            </div>
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2.5">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">
+                Needs Dispatch / AWB
+              </span>
+              <p className="mt-0.5 font-serif text-xl font-bold text-[#874E2B] tabular-nums">
+                {orderSummaryStats.readyToDispatch}
+              </p>
+            </div>
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2.5">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#695B53] uppercase">
+                Pending COD ({orderSummaryStats.pendingCodCount})
+              </span>
+              <p className="mt-0.5 font-serif text-xl font-bold text-[#31121B] tabular-nums">
+                {formatINR(orderSummaryStats.pendingCodInr)}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -385,10 +589,28 @@ export function AdminOrdersSection({
                       <p className="text-xs text-[#695B53]">
                         {order.customer_phone}
                       </p>
+                      {order.customer_email ? (
+                        <p className="text-[11px] text-[#695B53]">
+                          {order.customer_email}
+                        </p>
+                      ) : null}
+                      {order.shipping_address?.line1 ? (
+                        <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-[#52433D]">
+                          {order.shipping_address.line1}
+                        </p>
+                      ) : null}
                       <p className="text-[11px] text-[#695B53]">
                         {order.shipping_address.city},{" "}
                         {order.shipping_address.state}
+                        {order.shipping_address.pincode
+                          ? ` - ${order.shipping_address.pincode}`
+                          : ""}
                       </p>
+                      {order.razorpay_payment_id ? (
+                        <p className="mt-0.5 font-mono text-[10px] text-[#874E2B]">
+                          Ref: {order.razorpay_payment_id}
+                        </p>
+                      ) : null}
                     </td>
 
                     <td className="py-3.5 pr-3">
@@ -520,123 +742,141 @@ export function AdminOrdersSection({
                       </select>
                     </td>
 
-                    <td className="py-3.5">
-                      {order.shipment?.awb_code ? (
-                        <div className="space-y-1.5 border border-[#E7DED2] bg-[#FCF9F3] p-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">
-                              {order.shipment.courier_name ??
-                                order.shipment.provider}
-                            </span>
-                            <span className="bg-[#461D28] px-2 py-0.5 font-mono text-[11px] font-bold text-[#F8EDDA]">
-                              {order.shipment.awb_code}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                            {safeClientHref(order.shipment.tracking_url, "") ? (
-                              <a
-                                href={safeClientHref(
-                                  order.shipment.tracking_url,
-                                  ""
-                                )}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-semibold text-[#461D28] underline underline-offset-2 hover:text-[#874E2B]"
+                    <td className="py-3.5 whitespace-nowrap">
+                      <div className="space-y-2">
+                        {order.shipment?.awb_code ? (
+                          <div className="space-y-1.5 border border-[#E7DED2] bg-[#FCF9F3] p-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold tracking-[0.14em] text-[#874E2B] uppercase">
+                                {order.shipment.courier_name ??
+                                  order.shipment.provider}
+                              </span>
+                              <span className="bg-[#461D28] px-2 py-0.5 font-mono text-[11px] font-bold text-[#F8EDDA]">
+                                {order.shipment.awb_code}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                              {safeClientHref(order.shipment.tracking_url, "") ? (
+                                <a
+                                  href={safeClientHref(
+                                    order.shipment.tracking_url,
+                                    ""
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-semibold text-[#461D28] underline underline-offset-2 hover:text-[#874E2B]"
+                                >
+                                  <span>Courier Link</span>
+                                  <ExternalLink
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                </a>
+                              ) : null}
+                              <Link
+                                href={`/track-order?awb=${encodeURIComponent(
+                                  order.shipment.awb_code
+                                )}`}
+                                className="font-semibold text-[#874E2B] underline underline-offset-2 hover:text-[#461D28]"
                               >
-                                <span>Courier Link</span>
-                                <ExternalLink
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                              </a>
-                            ) : null}
-                            <Link
-                              href={`/track-order?awb=${encodeURIComponent(
-                                order.shipment.awb_code
-                              )}`}
-                              className="font-semibold text-[#874E2B] underline underline-offset-2 hover:text-[#461D28]"
+                                Live Tracker
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => setAwbLabelOrder(order)}
+                                className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#461D28] underline underline-offset-2 hover:text-[#874E2B]"
+                              >
+                                <Printer className="h-3 w-3" aria-hidden="true" />
+                                <span>Print AWB Label</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              value={courierValue}
+                              disabled={isBusy}
+                              onChange={(e) =>
+                                setSelectedCourier((prev) => ({
+                                  ...prev,
+                                  [order.id]: e.target.value as DispatchCourier,
+                                }))
+                              }
+                              aria-label={`Select courier for ${order.order_number}`}
+                              className="min-h-10 border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
                             >
-                              Live Tracker
-                            </Link>
+                              <option value="shipmozo">Shipmozo</option>
+                              <option value="shiprocket">Shiprocket</option>
+                              <option value="delhivery">Delhivery</option>
+                              <option value="bluedart">BlueDart</option>
+                              <option value="manual">Manual / Custom AWB</option>
+                            </select>
+                            {courierValue === "manual" ? (
+                              <div className="flex flex-wrap gap-1.5 w-full">
+                                <input
+                                  type="text"
+                                  maxLength={64}
+                                  value={manualAwbByOrder[order.id] ?? ""}
+                                  onChange={(e) =>
+                                    setManualAwbByOrder((prev) => ({
+                                      ...prev,
+                                      [order.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="AWB # (optional)"
+                                  aria-label={`Manual AWB for ${order.order_number}`}
+                                  className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 font-mono text-xs text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  value={manualCourierByOrder[order.id] ?? ""}
+                                  onChange={(e) =>
+                                    setManualCourierByOrder((prev) => ({
+                                      ...prev,
+                                      [order.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Courier name"
+                                  aria-label={`Manual courier name for ${order.order_number}`}
+                                  className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
+                                />
+                              </div>
+                            ) : null}
                             <button
                               type="button"
-                              onClick={() => setAwbLabelOrder(order)}
-                              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[#461D28] underline underline-offset-2 hover:text-[#874E2B]"
+                              disabled={isBusy}
+                              onClick={() => {
+                                void handleDispatchOrder(order.id);
+                              }}
+                              className="inline-flex min-h-10 items-center gap-1.5 border border-[#31121B] bg-[#461D28] px-3 py-2 text-[11px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B] disabled:opacity-50"
                             >
-                              <Printer className="h-3 w-3" aria-hidden="true" />
-                              <span>Print AWB Label</span>
+                              <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                {isBusy
+                                  ? "Manifesting..."
+                                  : "Generate AWB & Dispatch"}
+                              </span>
                             </button>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            value={courierValue}
-                            disabled={isBusy}
-                            onChange={(e) =>
-                              setSelectedCourier((prev) => ({
-                                ...prev,
-                                [order.id]: e.target.value as DispatchCourier,
-                              }))
-                            }
-                            aria-label={`Select courier for ${order.order_number}`}
-                            className="min-h-10 border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
-                          >
-                            <option value="shipmozo">Shipmozo</option>
-                            <option value="shiprocket">Shiprocket</option>
-                            <option value="delhivery">Delhivery</option>
-                            <option value="bluedart">BlueDart</option>
-                            <option value="manual">Manual / Custom AWB</option>
-                          </select>
-                          {courierValue === "manual" ? (
-                            <div className="flex flex-wrap gap-1.5 w-full">
-                              <input
-                                type="text"
-                                maxLength={64}
-                                value={manualAwbByOrder[order.id] ?? ""}
-                                onChange={(e) =>
-                                  setManualAwbByOrder((prev) => ({
-                                    ...prev,
-                                    [order.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="AWB # (optional)"
-                                aria-label={`Manual AWB for ${order.order_number}`}
-                                className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 font-mono text-xs text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none"
-                              />
-                              <input
-                                type="text"
-                                maxLength={80}
-                                value={manualCourierByOrder[order.id] ?? ""}
-                                onChange={(e) =>
-                                  setManualCourierByOrder((prev) => ({
-                                    ...prev,
-                                    [order.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="Courier name"
-                                aria-label={`Manual courier name for ${order.order_number}`}
-                                className="min-h-9 w-36 border border-[#E7DED2] bg-white px-2.5 text-xs text-[#2D2020] focus:border-[#461D28] focus:outline-none"
-                              />
-                            </div>
-                          ) : null}
+                        )}
+
+                        <div className="flex justify-end">
                           <button
                             type="button"
-                            disabled={isBusy}
-                            onClick={() => {
-                              void handleDispatchOrder(order.id);
-                            }}
-                            className="inline-flex min-h-10 items-center gap-1.5 border border-[#31121B] bg-[#461D28] px-3 py-2 text-[11px] font-bold tracking-[0.12em] text-[#F8EDDA] uppercase transition-colors hover:bg-[#31121B] disabled:opacity-50"
+                            disabled={deletingOrderId === order.id}
+                            onClick={() => void handleDeleteOrder(order)}
+                            className="inline-flex min-h-8 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 py-1 text-[10px] font-bold tracking-[0.1em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
                           >
-                            <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
                             <span>
-                              {isBusy
-                                ? "Manifesting..."
-                                : "Generate AWB & Dispatch"}
+                              {deletingOrderId === order.id
+                                ? "Deleting..."
+                                : "Delete Order"}
                             </span>
                           </button>
                         </div>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -759,11 +999,53 @@ export function AdminInvoicesQuotationsSection({
 
   const [selectedCatalogKey, setSelectedCatalogKey] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState<string | null>(
+    null
+  );
+  const [invoiceDateRange, setInvoiceDateRange] =
+    useState<AdminDateRangePreset>("all");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<ManualInvoice | null>(
     null
   );
+
+  const filteredInvoices = useMemo(() => {
+    return data.invoices.filter((inv) =>
+      matchesAdminDateRange(inv.created_at, invoiceDateRange)
+    );
+  }, [data.invoices, invoiceDateRange]);
+
+  async function handleDeleteInvoice(inv: ManualInvoice) {
+    if (
+      !window.confirm(
+        `Delete ${inv.doc_type} ${inv.invoice_number} (${inv.customer_name})?`
+      )
+    ) {
+      return;
+    }
+    setDeletingInvoiceId(inv.id);
+    setFeedback(null);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/invoices?id=${encodeURIComponent(inv.id)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete invoice");
+      }
+      setFeedback(`Deleted ${inv.doc_type} ${inv.invoice_number}.`);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete invoice");
+    } finally {
+      setDeletingInvoiceId(null);
+    }
+  }
 
   const catalogOptions = useMemo(() => {
     const list: {
@@ -1297,12 +1579,22 @@ export function AdminInvoicesQuotationsSection({
               Issued Documents
             </p>
             <h3 className="mt-0.5 font-serif text-xl font-medium text-[#2D2020]">
-              Invoices &amp; Quotations ({data.invoices.length})
+              Invoices &amp; Quotations ({filteredInvoices.length})
             </h3>
           </div>
 
+          <div className="mt-4">
+            <AdminDateFilterBar
+              value={invoiceDateRange}
+              onChange={setInvoiceDateRange}
+              totalCount={data.invoices.length}
+              filteredCount={filteredInvoices.length}
+              itemLabel="documents"
+            />
+          </div>
+
           <div className="mt-4 space-y-3">
-            {data.invoices.map((inv) => (
+            {filteredInvoices.map((inv) => (
               <div
                 key={inv.id}
                 className="flex flex-col justify-between gap-3 border border-[#E7DED2] bg-[#FCF9F3] p-4 sm:flex-row sm:items-center"
@@ -1328,24 +1620,37 @@ export function AdminInvoicesQuotationsSection({
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
+                <div className="flex shrink-0 items-center justify-between gap-2 sm:flex-col sm:items-end">
                   <p className="font-serif text-lg font-semibold text-[#31121B] tabular-nums">
                     {formatINR(inv.total_inr)}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewInvoice(inv)}
-                    className="inline-flex min-h-10 items-center gap-1.5 border border-[#E7DED2] bg-white px-3 text-xs font-semibold text-[#461D28] hover:border-[#461D28] hover:bg-[#F3EADD]"
-                  >
-                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Preview / Print</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewInvoice(inv)}
+                      className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 border border-[#E7DED2] bg-white px-3 text-xs font-semibold text-[#461D28] hover:border-[#461D28] hover:bg-[#F3EADD]"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Preview / Print</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingInvoiceId === inv.id}
+                      onClick={() => void handleDeleteInvoice(inv)}
+                      className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {deletingInvoiceId === inv.id ? "..." : "Delete"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
-            {data.invoices.length === 0 ? (
+            {filteredInvoices.length === 0 ? (
               <p className="py-8 text-center text-sm text-[#695B53]">
-                No manual invoices or quotations created yet.
+                No invoices or quotations match the selected filter.
               </p>
             ) : null}
           </div>
@@ -1568,18 +1873,23 @@ export function AdminRepeatOrdersSection({
   data,
 }: AdminRepeatOrdersSectionProps) {
   const [query, setQuery] = useState("");
+  const [dateRange, setDateRange] = useState<AdminDateRangePreset>("all");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return data.repeatCustomers;
-    return data.repeatCustomers.filter(
-      (c) =>
+    return data.repeatCustomers.filter((c) => {
+      if (!matchesAdminDateRange(c.lastOrderDate, dateRange)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         c.customerName.toLowerCase().includes(q) ||
         c.customerEmail.toLowerCase().includes(q) ||
         c.customerPhone.toLowerCase().includes(q) ||
         c.lastOrderNumber.toLowerCase().includes(q)
-    );
-  }, [data.repeatCustomers, query]);
+      );
+    });
+  }, [data.repeatCustomers, dateRange, query]);
 
   const totalLtv = data.repeatCustomers.reduce(
     (sum, c) => sum + c.lifetimeValueInr,
@@ -1659,6 +1969,16 @@ export function AdminRepeatOrdersSection({
               className="min-h-10 w-full border border-[#E7DED2] bg-[#FCF9F3] pr-3 pl-9 text-xs text-[#2D2020] placeholder:text-[#695B53] focus:border-[#461D28] focus:outline-none"
             />
           </div>
+        </div>
+
+        <div className="mt-4">
+          <AdminDateFilterBar
+            value={dateRange}
+            onChange={setDateRange}
+            totalCount={data.repeatCustomers.length}
+            filteredCount={filtered.length}
+            itemLabel="repeat buyers"
+          />
         </div>
 
         <div className="mt-4 overflow-x-auto">
@@ -1760,8 +2080,52 @@ export function AdminReturnsExchangesSection({
   onRefresh,
 }: AdminReturnsExchangesSectionProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deletingReturnId, setDeletingReturnId] = useState<string | null>(null);
+  const [returnDateRange, setReturnDateRange] =
+    useState<AdminDateRangePreset>("all");
   const [reqFeedback, setReqFeedback] = useState<string | null>(null);
   const [reqError, setReqError] = useState<string | null>(null);
+
+  const filteredReturnRequests = useMemo(() => {
+    return data.returnRequests.filter((req) =>
+      matchesAdminDateRange(req.created_at, returnDateRange)
+    );
+  }, [data.returnRequests, returnDateRange]);
+
+  async function handleDeleteReturnRequest(req: ReturnExchangeRequest) {
+    if (
+      !window.confirm(
+        `Delete ${req.request_type} request for order ${req.order_number}?`
+      )
+    ) {
+      return;
+    }
+    setDeletingReturnId(req.id);
+    setReqFeedback(null);
+    setReqError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/returns?id=${encodeURIComponent(req.id)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete return request");
+      }
+      setReqFeedback(
+        `Deleted ${req.request_type} request for ${req.order_number}.`
+      );
+      await onRefresh();
+    } catch (err) {
+      setReqError(
+        err instanceof Error ? err.message : "Failed to delete return request"
+      );
+    } finally {
+      setDeletingReturnId(null);
+    }
+  }
 
   const [policy, setPolicy] = useState<ExchangeReturnPolicy>(() =>
     structuredClone(data.settings.exchange_policy)
@@ -1870,7 +2234,7 @@ export function AdminReturnsExchangesSection({
                 Client Requests Queue
               </p>
               <h3 className="font-serif text-xl font-medium text-[#2D2020]">
-                Return &amp; Exchange Requests ({data.returnRequests.length})
+                Return &amp; Exchange Requests ({filteredReturnRequests.length})
               </h3>
             </div>
           </div>
@@ -1883,6 +2247,16 @@ export function AdminReturnsExchangesSection({
             <span>View Public Policy Page</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
+        </div>
+
+        <div className="mt-4">
+          <AdminDateFilterBar
+            value={returnDateRange}
+            onChange={setReturnDateRange}
+            totalCount={data.returnRequests.length}
+            filteredCount={filteredReturnRequests.length}
+            itemLabel="requests"
+          />
         </div>
 
         {reqFeedback ? (
@@ -1905,11 +2279,11 @@ export function AdminReturnsExchangesSection({
                 <th className="py-3 pr-3">Type</th>
                 <th className="py-3 pr-3">Reason</th>
                 <th className="py-3 pr-3 text-right">Refund / Credit</th>
-                <th className="py-3">Status Action</th>
+                <th className="py-3">Status &amp; Delete</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7DED2]/70">
-              {data.returnRequests.map((req) => {
+              {filteredReturnRequests.map((req) => {
                 const isBusy = busyId === req.id;
                 return (
                   <tr key={req.id} className="align-top hover:bg-[#FCF9F3]">
@@ -1947,35 +2321,49 @@ export function AdminReturnsExchangesSection({
                       {formatINR(req.refund_or_credit_inr)}
                     </td>
                     <td className="py-3.5 whitespace-nowrap">
-                      <select
-                        value={req.status}
-                        disabled={isBusy}
-                        onChange={(e) => {
-                          void handleReturnStatusChange(
-                            req.id,
-                            e.target.value as ReturnExchangeRequest["status"]
-                          );
-                        }}
-                        aria-label={`Return request status for ${req.order_number}`}
-                        className="min-h-10 border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none disabled:opacity-50"
-                      >
-                        {RETURN_STATUS_OPTIONS.map((st) => (
-                          <option key={st} value={st}>
-                            {st.replace("_", " ")}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="inline-flex items-center gap-2">
+                        <select
+                          value={req.status}
+                          disabled={isBusy}
+                          onChange={(e) => {
+                            void handleReturnStatusChange(
+                              req.id,
+                              e.target.value as ReturnExchangeRequest["status"]
+                            );
+                          }}
+                          aria-label={`Return request status for ${req.order_number}`}
+                          className="min-h-10 border border-[#E7DED2] bg-white px-2.5 text-xs font-semibold text-[#2D2020] uppercase focus:border-[#461D28] focus:outline-none disabled:opacity-50"
+                        >
+                          {RETURN_STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {st.replace("_", " ")}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          disabled={deletingReturnId === req.id}
+                          onClick={() => void handleDeleteReturnRequest(req)}
+                          className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {deletingReturnId === req.id ? "..." : "Delete"}
+                          </span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
               })}
-              {data.returnRequests.length === 0 ? (
+              {filteredReturnRequests.length === 0 ? (
                 <tr>
                   <td
                     colSpan={6}
                     className="py-8 text-center text-sm text-[#695B53]"
                   >
-                    No return or exchange requests in queue.
+                    No return or exchange requests match the selected period.
                   </td>
                 </tr>
               ) : null}

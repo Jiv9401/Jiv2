@@ -265,6 +265,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   const [newColSubtitle, setNewColSubtitle] = useState("");
   const [creatingCol, setCreatingCol] = useState(false);
   const [deletingColId, setDeletingColId] = useState<string | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [inlineColOpen, setInlineColOpen] = useState(false);
   const [inlineColName, setInlineColName] = useState("");
   const [creatingInlineCol, setCreatingInlineCol] = useState(false);
@@ -422,33 +423,13 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   }
 
   const availableCollections = useMemo<Collection[]>(() => {
-    const base =
-      data.collections.length > 0 ? [...data.collections] : [...SEED_COLLECTIONS];
-    const seenSlugs = new Set(base.map((c) => c.slug.toLowerCase()));
-
-    for (const poster of data.settings.store_config.popular_categories ?? []) {
-      const match = poster.href?.trim().match(/^\/collections\/([a-zA-Z0-9_-]+)/);
-      const slug = match?.[1]?.toLowerCase();
-      if (!slug || seenSlugs.has(slug)) continue;
-      seenSlugs.add(slug);
-      base.push({
-        id: `col-${slug}`,
-        slug,
-        name: poster.title || slug,
-        subtitle: poster.subtitle || "",
-        description: "",
-        hero_image: poster.imageUrl || "",
-        display_order: base.length + 1,
-        is_featured: true,
-        created_at: new Date().toISOString(),
-      });
-    }
-
-    return base;
-  }, [data.collections, data.settings.store_config.popular_categories]);
+    return data.collections.length > 0
+      ? [...data.collections]
+      : [...SEED_COLLECTIONS];
+  }, [data.collections]);
 
   function openNewModal() {
-    const defaultCol = availableCollections[0]?.id ?? "col-bridal";
+    const defaultCol = availableCollections[0]?.id ?? "";
     setDraft(productToDraft(null, defaultCol));
     setModalError(null);
     setModalOpen(true);
@@ -572,6 +553,48 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
     }
   }
 
+  async function handleDeleteProduct(product: Product) {
+    if (
+      !window.confirm(
+        `Remove "${product.title}" from the catalog? If it has existing customer orders, it will be safely archived.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingProductId(product.id);
+    setCatalogError(null);
+    setCatalogFeedback(null);
+    try {
+      const res = await fetch(`/api/admin/products/${product.id}`, {
+        method: "DELETE",
+      });
+      const body = (await res.json().catch(() => null)) as {
+        archived?: boolean;
+        deleted?: boolean;
+        message?: string;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        throw new Error(body?.error ?? "Failed to delete saree.");
+      }
+      setCatalogFeedback(
+        body?.message ??
+          (body?.archived
+            ? `Archived "${product.title}" because it appears in existing orders.`
+            : `Deleted "${product.title}" from the catalog.`)
+      );
+      notifyStorefrontUpdated("catalog");
+      await onRefresh();
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "Failed to delete saree."
+      );
+    } finally {
+      setDeletingProductId(null);
+    }
+  }
+
   async function handleCreateInlineCollection() {
     const name = inlineColName.trim();
     if (!name) return;
@@ -608,7 +631,7 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
   }
 
   function openEditModal(product: Product) {
-    const defaultCol = availableCollections[0]?.id ?? "col-bridal";
+    const defaultCol = availableCollections[0]?.id ?? "";
     setDraft(productToDraft(product, defaultCol));
     setModalError(null);
     setModalOpen(true);
@@ -1327,14 +1350,30 @@ export function AdminCatalogTab({ data, onRefresh }: AdminCatalogTabProps) {
                   </td>
 
                   <td className="py-4 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(product)}
-                      className="inline-flex min-h-10 items-center gap-1.5 border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2 text-xs font-semibold tracking-[0.12em] text-[#461D28] uppercase hover:border-[#461D28] hover:bg-[#F3EADD]"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Edit Saree</span>
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(product)}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2 text-xs font-semibold tracking-[0.12em] text-[#461D28] uppercase hover:border-[#461D28] hover:bg-[#F3EADD]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Edit Saree</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={deletingProductId === product.id}
+                        onClick={() => void handleDeleteProduct(product)}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold tracking-[0.1em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {deletingProductId === product.id
+                            ? "Deleting..."
+                            : "Delete"}
+                        </span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

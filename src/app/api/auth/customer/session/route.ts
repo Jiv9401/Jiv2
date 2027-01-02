@@ -8,6 +8,10 @@ import {
   setCustomerSessionCookie,
 } from "@/lib/auth/customer-session";
 import { getOrdersForVerifiedCustomer } from "@/lib/data/store";
+import {
+  markCustomerSignedOut,
+  recordCustomerSignIn,
+} from "@/lib/data/customer-signins";
 import { sanitizeSafeUrl } from "@/lib/security/sanitize";
 import {
   CustomerProfilePatchSchema,
@@ -210,6 +214,18 @@ export async function PATCH(request: NextRequest) {
     userId: session.userId ?? null,
   });
 
+  await recordCustomerSignIn({
+    userId: updated.userId ?? null,
+    phoneE164: updated.phoneE164,
+    phoneLast10: updated.last10,
+    email: updated.email,
+    fullName: updated.fullName,
+    phoneVerified: updated.phoneVerified,
+    emailVerified: updated.emailVerified,
+    savedAddress: updated.savedAddress ?? null,
+    incrementCount: false,
+  });
+
   return NextResponse.json({
     updated: true,
     customer: {
@@ -224,8 +240,16 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE() {
+  const existingSession = await getCustomerSessionFromCookies();
   await clearCustomerSessionCookie();
   await clearOtpChallengeCookie();
+
+  if (existingSession) {
+    await markCustomerSignedOut({
+      phoneLast10: existingSession.last10,
+      email: existingSession.email,
+    });
+  }
 
   if (isSupabaseConfigured()) {
     try {

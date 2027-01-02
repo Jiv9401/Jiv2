@@ -34,7 +34,9 @@ import {
   ShoppingBag,
   Sparkles,
   Tag,
+  Trash2,
   Truck,
+  UserCheck,
   Users,
 } from "lucide-react";
 import type {
@@ -57,6 +59,7 @@ import {
   AdminReturnsExchangesSection,
 } from "@/components/admin/sections/OrdersInvoicesReturnsSection";
 import { AdminCustomersSection } from "@/components/admin/sections/CustomersSection";
+import { SignedInCustomersSection } from "@/components/admin/sections/SignedInCustomersSection";
 import { AdminHomeBuilderSection } from "@/components/admin/sections/HomeBuilderSection";
 import { AdminBrandingThemeSection } from "@/components/admin/sections/BrandingThemeSection";
 import {
@@ -80,6 +83,7 @@ type AdminSectionId =
   | "accounting"
   | "products"
   | "customers"
+  | "signed-in-customers"
   | "coupons"
   | "home-builder"
   | "branding"
@@ -173,6 +177,12 @@ const ADMIN_SECTION_GROUPS: readonly {
         icon: Users,
       },
       {
+        id: "signed-in-customers",
+        label: "Active Sign-In Customers",
+        group: "Catalog & Patrons",
+        icon: UserCheck,
+      },
+      {
         id: "coupons",
         label: "Coupons",
         group: "Catalog & Patrons",
@@ -258,6 +268,7 @@ function AdminCouponsSectionPanel({
   const [expiresAt, setExpiresAt] = useState("");
   const [savingCoupon, setSavingCoupon] = useState(false);
   const [togglingCouponId, setTogglingCouponId] = useState<string | null>(null);
+  const [deletingCouponId, setDeletingCouponId] = useState<string | null>(null);
   const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
 
@@ -333,6 +344,35 @@ function AdminCouponsSectionPanel({
       );
     } finally {
       setTogglingCouponId(null);
+    }
+  }
+
+  async function handleDeleteCoupon(coupon: Coupon) {
+    if (!window.confirm(`Delete coupon "${coupon.code}" permanently?`)) {
+      return;
+    }
+    setDeletingCouponId(coupon.id);
+    setCouponFeedback(null);
+    setCouponError(null);
+    try {
+      const res = await fetch(`/api/admin/coupons/${coupon.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete coupon.");
+      }
+      setCouponFeedback(`Deleted coupon ${coupon.code}.`);
+      notifyStorefrontUpdated("coupons");
+      await onRefresh();
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : "Unable to delete coupon."
+      );
+    } finally {
+      setDeletingCouponId(null);
     }
   }
 
@@ -542,23 +582,40 @@ function AdminCouponsSectionPanel({
                     {coupon.usage_limit ? ` / ${coupon.usage_limit}` : " / ∞"}
                   </td>
                   <td className="py-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      disabled={togglingCouponId === coupon.id}
-                      onClick={() => void handleToggleCoupon(coupon)}
-                      className={cn(
-                        "inline-flex min-h-10 cursor-pointer items-center px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] uppercase transition-colors disabled:opacity-50",
-                        coupon.is_active
-                          ? "bg-[#461D28] text-[#F8EDDA] hover:bg-[#682D3D]"
-                          : "border border-[#E7DED2] bg-[#FCF9F3] text-[#695B53] hover:border-[#461D28] hover:text-[#461D28]"
-                      )}
-                    >
-                      {togglingCouponId === coupon.id
-                        ? "Updating..."
-                        : coupon.is_active
-                          ? "Active · Toggle"
-                          : "Paused · Toggle"}
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          togglingCouponId === coupon.id ||
+                          deletingCouponId === coupon.id
+                        }
+                        onClick={() => void handleToggleCoupon(coupon)}
+                        className={cn(
+                          "inline-flex min-h-10 cursor-pointer items-center px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] uppercase transition-colors disabled:opacity-50",
+                          coupon.is_active
+                            ? "bg-[#461D28] text-[#F8EDDA] hover:bg-[#682D3D]"
+                            : "border border-[#E7DED2] bg-[#FCF9F3] text-[#695B53] hover:border-[#461D28] hover:text-[#461D28]"
+                        )}
+                      >
+                        {togglingCouponId === coupon.id
+                          ? "Updating..."
+                          : coupon.is_active
+                            ? "Active · Toggle"
+                            : "Paused · Toggle"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={deletingCouponId === coupon.id}
+                        onClick={() => void handleDeleteCoupon(coupon)}
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-bold tracking-[0.1em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {deletingCouponId === coupon.id ? "Deleting..." : "Delete"}
+                        </span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1553,6 +1610,9 @@ notify pgrst, 'reload schema';`;
               )}
               {activeSection === "customers" && (
                 <AdminCustomersSection data={data} onRefresh={refresh} />
+              )}
+              {activeSection === "signed-in-customers" && (
+                <SignedInCustomersSection data={data} onRefresh={refresh} />
               )}
               {activeSection === "coupons" && (
                 <AdminCouponsSectionPanel data={data} onRefresh={refresh} />

@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Heart, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
 import type { Product } from "@/types/database";
 import { useStore } from "@/components/storefront/StoreProvider";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
 import { SareeDrapeCard } from "@/components/storefront/SareeDrapeCard";
 
 export interface WishlistPageClientProps {
@@ -16,6 +17,7 @@ export function WishlistPageClient({ products }: WishlistPageClientProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const { wishlistIds, wishlistCount, toggleWishlist, openBag, bagCount } =
     useStore();
+  const { config } = useStorefrontConfig();
 
   const wishlistedProducts = React.useMemo(() => {
     const activeById = new Map<string, Product>();
@@ -180,34 +182,29 @@ export function WishlistPageClient({ products }: WishlistPageClientProps) {
                 Explore All Collections
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link
-                href="/collections/bridal"
-                className="inline-flex h-12 items-center justify-center border border-[#AA8D83] bg-[#FCF9F3] px-6 text-xs font-bold tracking-[0.18em] text-[#461D28] uppercase transition-colors hover:bg-[#F3EADD]"
-              >
-                Bridal Trousseau
-              </Link>
+              {config.collections[0] ? (
+                <Link
+                  href={`/collections/${config.collections[0].slug}`}
+                  className="inline-flex h-12 items-center justify-center border border-[#AA8D83] bg-[#FCF9F3] px-6 text-xs font-bold tracking-[0.18em] text-[#461D28] uppercase transition-colors hover:bg-[#F3EADD]"
+                >
+                  {config.collections[0].name}
+                </Link>
+              ) : null}
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-2 border-t border-[#E7DED2] pt-6 text-[11px] text-[#695B53]">
-              <Link
-                href="/collections/banarasi"
-                className="inline-flex min-h-10 items-center border border-[#E7DED2] bg-[#F9EEE1] px-3 py-1 font-semibold tracking-[0.14em] text-[#461D28] uppercase transition-colors hover:border-[#461D28]"
-              >
-                Kadhua Banarasi
-              </Link>
-              <Link
-                href="/collections/kanjeevaram"
-                className="inline-flex min-h-10 items-center border border-[#E7DED2] bg-[#F9EEE1] px-3 py-1 font-semibold tracking-[0.14em] text-[#461D28] uppercase transition-colors hover:border-[#461D28]"
-              >
-                Temple Kanjeevaram
-              </Link>
-              <Link
-                href="/collections/organza"
-                className="inline-flex min-h-10 items-center border border-[#E7DED2] bg-[#F9EEE1] px-3 py-1 font-semibold tracking-[0.14em] text-[#461D28] uppercase transition-colors hover:border-[#461D28]"
-              >
-                Hand-Painted Organza
-              </Link>
-            </div>
+            {config.collections.length > 0 ? (
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-2 border-t border-[#E7DED2] pt-6 text-[11px] text-[#695B53]">
+                {config.collections.map((collection) => (
+                  <Link
+                    key={collection.id}
+                    href={`/collections/${collection.slug}`}
+                    className="inline-flex min-h-10 items-center border border-[#E7DED2] bg-[#F9EEE1] px-3 py-1 font-semibold tracking-[0.14em] text-[#461D28] uppercase transition-colors hover:border-[#461D28]"
+                  >
+                    {collection.name}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
           </motion.div>
         )}
       </section>

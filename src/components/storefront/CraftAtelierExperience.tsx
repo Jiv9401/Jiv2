@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Compass, Layers, Sparkles } from "lucide-react";
+import { useStorefrontConfig } from "@/components/storefront/StorefrontConfigProvider";
+import { safeClientMediaSrc } from "@/lib/security/client-url";
 
 interface CraftStage {
   id: string;
@@ -194,6 +196,47 @@ export function CraftAtelierExperience({
     setActiveStageIdx(idx);
     setAutoCycle(false);
   };
+
+  const { config } = useStorefrontConfig();
+  const occasionCards = (() => {
+    const activeCols = config.loaded ? config.collections : [];
+    const activeSlugs = new Set(
+      activeCols.map((c) => c.slug.trim().toLowerCase())
+    );
+    if (activeSlugs.size === 0) return CURATED_OCCASIONS;
+
+    const matched = CURATED_OCCASIONS.filter((occ) => {
+      const m = occ.href.trim().toLowerCase().match(/^\/collections\/([^/?#]+)/);
+      return !m?.[1] || activeSlugs.has(m[1]);
+    });
+    const coveredSlugs = new Set(
+      matched
+        .map(
+          (occ) =>
+            occ.href.trim().toLowerCase().match(/^\/collections\/([^/?#]+)/)?.[1]
+        )
+        .filter((s): s is string => Boolean(s))
+    );
+    const additions: OccasionCard[] = activeCols
+      .filter((col) => !coveredSlugs.has(col.slug.trim().toLowerCase()))
+      .map((col, idx) => ({
+        id: `occasion-${col.slug}`,
+        tag: idx === 0 ? "Signature Edit" : "Atelier Weave",
+        title: col.name,
+        description:
+          col.subtitle ||
+          `Curated ${col.name} handloom sarees crafted for milestone occasions.`,
+        href: `/collections/${col.slug}`,
+        image: safeClientMediaSrc(
+          col.hero_image,
+          "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85"
+        ),
+        ctaLabel: `Explore ${col.name}`,
+      }));
+
+    const combined = [...matched, ...additions];
+    return combined.length > 0 ? combined.slice(0, 3) : CURATED_OCCASIONS;
+  })();
 
   if (!isCraftVisible && !isOccasionVisible) {
     return null;
@@ -408,7 +451,7 @@ export function CraftAtelierExperience({
           </motion.div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3 lg:gap-7">
-            {CURATED_OCCASIONS.map((occasion, idx) => (
+            {occasionCards.map((occasion, idx) => (
               <motion.div
                 key={occasion.id}
                 initial={shouldReduceMotion ? false : { opacity: 0, y: 22 }}

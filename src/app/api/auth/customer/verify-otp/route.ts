@@ -14,6 +14,7 @@ import {
   verifyOtpChallengeCookie,
 } from "@/lib/auth/customer-session";
 import { getOrdersForVerifiedCustomer } from "@/lib/data/store";
+import { recordCustomerSignIn } from "@/lib/data/customer-signins";
 import { isAdminEmailTransportConfigured } from "@/lib/email/mailer";
 import {
   formatZodError,
@@ -165,6 +166,18 @@ export async function POST(request: NextRequest) {
       email: cleanEmail,
       savedAddress: hydratedAddress,
       userId,
+    });
+
+    await recordCustomerSignIn({
+      userId: session.userId ?? null,
+      phoneE164: session.phoneE164,
+      phoneLast10: session.last10,
+      email: session.email,
+      fullName: session.fullName,
+      authChannel: "email",
+      phoneVerified: false,
+      emailVerified: true,
+      savedAddress: session.savedAddress ?? null,
     });
 
     return NextResponse.json({
@@ -332,6 +345,18 @@ export async function POST(request: NextRequest) {
     email: resolvedEmail,
     savedAddress: hydratedAddress,
     userId,
+  });
+
+  await recordCustomerSignIn({
+    userId: session.userId ?? null,
+    phoneE164: session.phoneE164,
+    phoneLast10: session.last10,
+    email: session.email,
+    fullName: session.fullName,
+    authChannel: "sms",
+    phoneVerified: true,
+    emailVerified: false,
+    savedAddress: session.savedAddress ?? null,
   });
 
   return NextResponse.json({

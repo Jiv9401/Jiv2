@@ -8,8 +8,14 @@ import {
   Plus,
   Receipt,
   Search,
+  Trash2,
 } from "lucide-react";
 import type { AdminDashboardPayload } from "@/lib/admin/analytics";
+import {
+  matchesAdminDateRange,
+  type AdminDateRangePreset,
+} from "@/lib/admin/date-filters";
+import { AdminDateFilterBar } from "@/components/admin/AdminDateFilterBar";
 import type { BusinessExpense, LedgerEntryType } from "@/types/database";
 import { formatINR } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -51,8 +57,16 @@ export function AdminAccountingTab({
   const [entryFilter, setEntryFilter] = useState<"all" | LedgerEntryType>(
     "all"
   );
+  const [ledgerDateRange, setLedgerDateRange] =
+    useState<AdminDateRangePreset>("all");
+  const [expenseDateRange, setExpenseDateRange] =
+    useState<AdminDateRangePreset>("all");
   const [ledgerQuery, setLedgerQuery] = useState("");
   const [reconcilingId, setReconcilingId] = useState<string | null>(null);
+  const [deletingLedgerId, setDeletingLedgerId] = useState<string | null>(null);
+  const [deletingExpenseId, setDeletingExpenseId] = useState<string | null>(
+    null
+  );
   const [ledgerError, setLedgerError] = useState<string | null>(null);
 
   // Add Expense form state
@@ -81,6 +95,9 @@ export function AdminAccountingTab({
       if (entryFilter !== "all" && entry.entry_type !== entryFilter) {
         return false;
       }
+      if (!matchesAdminDateRange(entry.entry_date, ledgerDateRange)) {
+        return false;
+      }
       if (!q) return true;
       return (
         entry.description.toLowerCase().includes(q) ||
@@ -88,7 +105,89 @@ export function AdminAccountingTab({
         (entry.order_number ?? "").toLowerCase().includes(q)
       );
     });
-  }, [data.ledger, entryFilter, ledgerQuery]);
+  }, [data.ledger, entryFilter, ledgerDateRange, ledgerQuery]);
+
+  const filteredExpenses = useMemo(() => {
+    return data.expenses.filter((expense) =>
+      matchesAdminDateRange(expense.expense_date, expenseDateRange)
+    );
+  }, [data.expenses, expenseDateRange]);
+
+  const filteredLedgerTotals = useMemo(() => {
+    return filteredLedger.reduce(
+      (acc, entry) => {
+        acc.credit += Number(entry.credit_inr ?? 0);
+        acc.debit += Number(entry.debit_inr ?? 0);
+        acc.gst += Number(entry.gst_component_inr ?? 0);
+        return acc;
+      },
+      { credit: 0, debit: 0, gst: 0 }
+    );
+  }, [filteredLedger]);
+
+  async function handleDeleteLedgerEntry(entryId: string, label: string) {
+    if (
+      !window.confirm(
+        `Delete ledger entry "${label}"? This will update ledger totals.`
+      )
+    ) {
+      return;
+    }
+    setDeletingLedgerId(entryId);
+    setLedgerError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/ledger?id=${encodeURIComponent(entryId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete ledger entry");
+      }
+      await onRefresh();
+    } catch (err) {
+      setLedgerError(
+        err instanceof Error ? err.message : "Failed to delete ledger entry"
+      );
+    } finally {
+      setDeletingLedgerId(null);
+    }
+  }
+
+  async function handleDeleteExpense(expenseId: string, vendor: string) {
+    if (
+      !window.confirm(
+        `Delete expense entry for "${vendor}"? Paired ledger debit entries will also be cleaned up.`
+      )
+    ) {
+      return;
+    }
+    setDeletingExpenseId(expenseId);
+    setExpenseError(null);
+    setExpenseSuccess(null);
+    try {
+      const res = await fetch(
+        `/api/admin/expenses?id=${encodeURIComponent(expenseId)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(body?.error ?? "Failed to delete expense");
+      }
+      setExpenseSuccess(`Deleted expense record for ${vendor}.`);
+      await onRefresh();
+    } catch (err) {
+      setExpenseError(
+        err instanceof Error ? err.message : "Failed to delete expense"
+      );
+    } finally {
+      setDeletingExpenseId(null);
+    }
+  }
 
   async function handleToggleReconcile(entryId: string, nextValue: boolean) {
     setReconcilingId(entryId);
@@ -310,6 +409,43 @@ export function AdminAccountingTab({
           </div>
         </div>
 
+        <div className="mt-4 space-y-3">
+          <AdminDateFilterBar
+            value={ledgerDateRange}
+            onChange={setLedgerDateRange}
+            totalCount={data.ledger.length}
+            filteredCount={filteredLedger.length}
+            itemLabel="ledger entries"
+          />
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#695B53] uppercase">
+                Period Credits
+              </span>
+              <p className="font-serif text-base font-semibold text-[#461D28] tabular-nums">
+                {formatINR(filteredLedgerTotals.credit)}
+              </p>
+            </div>
+            <div className="border border-[#E7DED2] bg-[#FCF9F3] px-3.5 py-2">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#695B53] uppercase">
+                Period Debits
+              </span>
+              <p className="font-serif text-base font-semibold text-[#8C4A30] tabular-nums">
+                {formatINR(filteredLedgerTotals.debit)}
+              </p>
+            </div>
+            <div className="border border-[#E7DED2] bg-[#F3EADD] px-3.5 py-2">
+              <span className="text-[10px] font-bold tracking-[0.14em] text-[#461D28] uppercase">
+                Period GST Component
+              </span>
+              <p className="font-serif text-base font-semibold text-[#31121B] tabular-nums">
+                {formatINR(filteredLedgerTotals.gst)}
+              </p>
+            </div>
+          </div>
+        </div>
+
         {ledgerError ? (
           <div className="mt-4 border border-[#8C4A30] bg-[#F3EADD] px-4 py-3 text-xs font-medium text-[#31121B]">
             {ledgerError}
@@ -328,7 +464,7 @@ export function AdminAccountingTab({
                 <th className="py-3 pr-3 text-right">Credit</th>
                 <th className="py-3 pr-3 text-right">Debit</th>
                 <th className="py-3 pr-3 text-right">GST</th>
-                <th className="py-3 text-right">Reconcile</th>
+                <th className="py-3 text-right">Reconcile &amp; Delete</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7DED2]/70">
@@ -368,30 +504,46 @@ export function AdminAccountingTab({
                       : "—"}
                   </td>
                   <td className="py-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      disabled={reconcilingId === entry.id}
-                      onClick={() => {
-                        void handleToggleReconcile(
-                          entry.id,
-                          !entry.reconciled
-                        );
-                      }}
-                      className={`inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] uppercase transition-colors disabled:opacity-50 ${
-                        entry.reconciled
-                          ? "bg-[#461D28] text-[#F8EDDA] hover:bg-[#682D3D]"
-                          : "border border-[#874E2B] bg-[#FCF9F3] text-[#874E2B] hover:bg-[#F3EADD]"
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {reconcilingId === entry.id
-                          ? "Saving..."
-                          : entry.reconciled
-                            ? "Reconciled"
-                            : "Reconcile"}
-                      </span>
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={reconcilingId === entry.id}
+                        onClick={() => {
+                          void handleToggleReconcile(
+                            entry.id,
+                            !entry.reconciled
+                          );
+                        }}
+                        className={`inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold tracking-[0.12em] uppercase transition-colors disabled:opacity-50 ${
+                          entry.reconciled
+                            ? "bg-[#461D28] text-[#F8EDDA] hover:bg-[#682D3D]"
+                            : "border border-[#874E2B] bg-[#FCF9F3] text-[#874E2B] hover:bg-[#F3EADD]"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {reconcilingId === entry.id
+                            ? "Saving..."
+                            : entry.reconciled
+                              ? "Reconciled"
+                              : "Reconcile"}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={deletingLedgerId === entry.id}
+                        onClick={() =>
+                          void handleDeleteLedgerEntry(entry.id, entry.description)
+                        }
+                        className="inline-flex min-h-10 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-bold tracking-[0.08em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {deletingLedgerId === entry.id ? "..." : "Delete"}
+                        </span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -593,6 +745,16 @@ export function AdminAccountingTab({
           </form>
         ) : null}
 
+        <div className="mt-4">
+          <AdminDateFilterBar
+            value={expenseDateRange}
+            onChange={setExpenseDateRange}
+            totalCount={data.expenses.length}
+            filteredCount={filteredExpenses.length}
+            itemLabel="expenses"
+          />
+        </div>
+
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-xs sm:text-sm">
             <thead>
@@ -603,11 +765,11 @@ export function AdminAccountingTab({
                 <th className="py-3 pr-3">Invoice #</th>
                 <th className="py-3 pr-3 text-right">Amount</th>
                 <th className="py-3 pr-3 text-right">GST ITC</th>
-                <th className="py-3 text-right">Status</th>
+                <th className="py-3 text-right">Status &amp; Delete</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E7DED2]/70">
-              {data.expenses.map((expense) => (
+              {filteredExpenses.map((expense) => (
                 <tr key={expense.id} className="hover:bg-[#FCF9F3]">
                   <td className="py-3 pr-3 whitespace-nowrap text-xs text-[#695B53] tabular-nums">
                     {expense.expense_date}
@@ -633,18 +795,47 @@ export function AdminAccountingTab({
                     {formatINR(expense.gst_input_credit_inr)}
                   </td>
                   <td className="py-3 text-right whitespace-nowrap">
-                    <span
-                      className={`inline-flex px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] uppercase ${
-                        expense.status === "paid"
-                          ? "bg-[#461D28] text-[#F8EDDA]"
-                          : "border border-[#874E2B]/40 bg-[#F3EADD] text-[#874E2B]"
-                      }`}
-                    >
-                      {expense.status === "paid" ? "Paid" : "Pending Approval"}
-                    </span>
+                    <div className="inline-flex items-center gap-2">
+                      <span
+                        className={`inline-flex px-2.5 py-1 text-[10px] font-bold tracking-[0.12em] uppercase ${
+                          expense.status === "paid"
+                            ? "bg-[#461D28] text-[#F8EDDA]"
+                            : "border border-[#874E2B]/40 bg-[#F3EADD] text-[#874E2B]"
+                        }`}
+                      >
+                        {expense.status === "paid" ? "Paid" : "Pending Approval"}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={deletingExpenseId === expense.id}
+                        onClick={() =>
+                          void handleDeleteExpense(
+                            expense.id,
+                            expense.vendor_name
+                          )
+                        }
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1 border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold tracking-[0.08em] text-red-700 uppercase hover:bg-red-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {deletingExpenseId === expense.id ? "..." : "Delete"}
+                        </span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
+              {filteredExpenses.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-8 text-center text-sm text-[#695B53]"
+                  >
+                    No expenses match the selected period.
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>

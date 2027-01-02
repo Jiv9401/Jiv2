@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getDemoStoreMutable } from "@/lib/data/store";
+import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
+import { isValidUuid } from "@/lib/security/sanitize";
 import {
   AdminExpenseCreateSchema,
   formatZodError,
@@ -197,6 +198,130 @@ export async function POST(request: NextRequest) {
     console.error("[admin/expenses] Unexpected error:", err);
     return NextResponse.json(
       { error: "Failed to create business expense." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const session = await requireRole(["admin", "accountant"]);
+    const id = new URL(request.url).searchParams.get("id")?.trim() ?? "";
+
+    if (!id || id.length > 100) {
+      return NextResponse.json(
+        { error: "Valid expense id is required." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const store = getDemoStoreMutable();
+      const idx = store.expenses.findIndex((exp) => exp.id === id);
+      if (idx === -1) {
+        return NextResponse.json(
+          { error: "Expense entry not found." },
+          { status: 404 }
+        );
+      }
+      const [removed] = store.expenses.splice(idx, 1);
+      if (removed.invoice_number) {
+        store.ledger = store.ledger.filter(
+          (entry) =>
+            !(
+              entry.order_number === removed.invoice_number &&
+              entry.entry_date === removed.expense_date &&
+              Math.round(entry.debit_inr) === Math.round(removed.amount_inr)
+            )
+        );
+      }
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "expense_deleted",
+        section: "accounting",
+        detail: `Deleted business expense ${removed.vendor_name} (${removed.expense_date}).`,
+      });
+      return NextResponse.json({ deleted: true, id });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid expense UUID." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Supabase admin client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: existing, error: fetchError } = await admin
+      .from("business_expenses")
+      .select("id, vendor_name, invoice_number, expense_date, amount_inr")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json(
+        { error: fetchError.message || "Failed to look up expense." },
+        { status: 500 }
+      );
+    }
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Expense entry not found." },
+        { status: 404 }
+      );
+    }
+
+    const { error: deleteError } = await admin
+      .from("business_expenses")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: deleteError.message || "Failed to delete expense." },
+        { status: 500 }
+      );
+    }
+
+    if (existing.invoice_number) {
+      await admin
+        .from("accounting_ledger")
+        .delete()
+        .eq("order_number", existing.invoice_number)
+        .eq("entry_date", existing.expense_date);
+    }
+
+    await recordAdminActivity({
+      actor_email: session.email ?? "admin",
+      action: "expense_deleted",
+      section: "accounting",
+      detail: `Deleted expense "${existing.vendor_name}" (${existing.expense_date}).`,
+    });
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    console.error("[admin/expenses] Delete error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete business expense." },
       { status: 500 }
     );
   }

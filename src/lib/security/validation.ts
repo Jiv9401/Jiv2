@@ -836,6 +836,41 @@ export const AdminCustomerActionSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
+      action: z.literal("delete_enquiry"),
+      id: entityIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("delete_subscriber"),
+      id: entityIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("delete_signin"),
+      id: entityIdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("delete_customer"),
+      phone: z.string().trim().max(24).optional(),
+      email: z.string().trim().max(254).optional(),
+    })
+    .strict()
+    .superRefine((data, ctx) => {
+      const hasPhone = Boolean(data.phone && data.phone.replace(/\D/g, "").length >= 10);
+      const hasEmail = Boolean(data.email && data.email.includes("@"));
+      if (!hasPhone && !hasEmail) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Valid customer phone or email is required.",
+        });
+      }
+    }),
+  z
+    .object({
       action: z.literal("whatsapp_broadcast"),
       message: safeText(1, 1000),
       audience: z

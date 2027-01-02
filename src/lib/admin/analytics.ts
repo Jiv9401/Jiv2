@@ -17,6 +17,7 @@ import type {
   Profile,
   ReturnExchangeRequest,
   Shipment,
+  SignedInCustomerRecord,
   SiteSettings,
   UserRole,
 } from "@/types/database";
@@ -243,6 +244,7 @@ export interface AdminDashboardPayload {
   enquiries: CustomerEnquiry[];
   subscribers: NewsletterSubscriber[];
   blockedNumbers: BlockedNumber[];
+  signedInCustomers: SignedInCustomerRecord[];
   activityLogs: AdminActivityLog[];
   staffProfiles: Profile[];
   dbHealth?: DatabaseHealthStatus;
@@ -266,6 +268,7 @@ export interface BuildAdminDashboardInput {
   enquiries?: CustomerEnquiry[];
   subscribers?: NewsletterSubscriber[];
   blockedNumbers?: BlockedNumber[];
+  signedInCustomers?: SignedInCustomerRecord[];
   activityLogs?: AdminActivityLog[];
   staffProfiles?: Profile[];
   dbHealth?: DatabaseHealthStatus;
@@ -1216,6 +1219,7 @@ export function buildAdminDashboardPayload(
     enquiries: input.enquiries ?? [],
     subscribers: input.subscribers ?? [],
     blockedNumbers,
+    signedInCustomers: input.signedInCustomers ?? [],
     activityLogs: input.activityLogs ?? [],
     staffProfiles: input.staffProfiles ?? [],
     dbHealth: input.dbHealth,

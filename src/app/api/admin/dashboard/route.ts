@@ -21,6 +21,7 @@ import {
   getSiteSettings,
   getStaffProfiles,
 } from "@/lib/data/store";
+import { getSignedInCustomers } from "@/lib/data/customer-signins";
 import { getCustomerAuthCapabilities } from "@/lib/auth/customer-otp-providers";
 import { requireRole } from "@/lib/supabase/auth";
 
@@ -58,6 +59,7 @@ export async function GET(request: NextRequest) {
       enquiries,
       subscribers,
       blockedNumbers,
+      signedInCustomers,
       activityLogs,
       staffProfiles,
       dbHealth,
@@ -76,6 +78,7 @@ export async function GET(request: NextRequest) {
       getCustomerEnquiries(),
       getNewsletterSubscribers(),
       getBlockedNumbers(),
+      getSignedInCustomers(),
       getActivityLogs(),
       getStaffProfiles(),
       checkDatabaseHealth(),
@@ -97,6 +100,7 @@ export async function GET(request: NextRequest) {
       enquiries,
       subscribers,
       blockedNumbers,
+      signedInCustomers,
       activityLogs,
       staffProfiles,
       dbHealth,

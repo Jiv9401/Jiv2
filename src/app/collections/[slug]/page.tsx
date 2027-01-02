@@ -44,6 +44,12 @@ function resolveVirtualCollectionFromConfig(
   const dbMatch = collections.find((c) => c.slug.toLowerCase() === normalized);
   if (dbMatch) return dbMatch;
 
+  // When live collections exist in the database, strictly enforce those categories
+  // so deleted or legacy slugs do not remain accessible on the storefront.
+  if (collections.length > 0) {
+    return undefined;
+  }
+
   const seedMatch = SEED_COLLECTIONS.find(
     (c) => c.slug.toLowerCase() === normalized
   );
@@ -65,47 +71,6 @@ function resolveVirtualCollectionFromConfig(
       description: `Explore curated ${posterMatch.title || normalized} handloom sarees crafted for modern Indian heritage dressing.`,
       hero_image:
         posterMatch.imageUrl ||
-        "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1400&q=85",
-      display_order: 20,
-      is_featured: true,
-      created_at: new Date().toISOString(),
-    };
-  }
-
-  const menuMatch = settings?.store_config?.header_menu?.find(
-    (item) =>
-      item.href
-        ?.trim()
-        .replace(/\/+$/, "")
-        .toLowerCase() === `/collections/${normalized}`
-  );
-  if (menuMatch) {
-    return {
-      id: `col-${normalized}`,
-      slug: normalized,
-      name: menuMatch.label || normalized,
-      subtitle: "Curated Handloom Edit",
-      description: `Explore curated ${menuMatch.label || normalized} sarees in the JIV FASHION archive.`,
-      hero_image:
-        "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1400&q=85",
-      display_order: 20,
-      is_featured: true,
-      created_at: new Date().toISOString(),
-    };
-  }
-
-  const reelMatch = settings?.store_config?.reels?.find(
-    (reel) => reel.collectionSlug?.trim().toLowerCase() === normalized
-  );
-  if (reelMatch) {
-    return {
-      id: `col-${normalized}`,
-      slug: normalized,
-      name: reelMatch.title || normalized,
-      subtitle: reelMatch.subtitle || "Curated Drape Reel Edit",
-      description: `Explore ${reelMatch.title || normalized} sarees curated by JIV FASHION.`,
-      hero_image:
-        reelMatch.imageUrl ||
         "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1400&q=85",
       display_order: 20,
       is_featured: true,

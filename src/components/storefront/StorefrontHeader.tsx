@@ -41,10 +41,6 @@ interface NavItem {
 const PRIMARY_NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/" },
   { label: "Collections", href: "/collections" },
-  { label: "Bridal", href: "/collections/bridal" },
-  { label: "Banarasi", href: "/collections/banarasi" },
-  { label: "Kanjeevaram", href: "/collections/kanjeevaram" },
-  { label: "Organza", href: "/collections/organza" },
   { label: "Exchange & Return", href: "/exchange-and-returns" },
 ];
 
@@ -85,16 +81,76 @@ export function StorefrontHeader({
   const store = useStore();
 
   const navItems: NavItem[] = (() => {
-    if (!config.loaded || !config.header_menu?.length) {
+    const activeSlugs = new Set(
+      (config.collections ?? []).map((col) => col.slug.trim().toLowerCase())
+    );
+    const hasLiveCollections = activeSlugs.size > 0;
+    const isAllowedNavHref = (href: string): boolean => {
+      if (!hasLiveCollections) return true;
+      const match = href
+        .trim()
+        .toLowerCase()
+        .match(/^\/collections\/([^/?#]+)/);
+      if (!match?.[1]) return true;
+      return activeSlugs.has(match[1]);
+    };
+
+    if (!config.loaded) {
       return PRIMARY_NAV_ITEMS;
     }
-    const enabledItems = config.header_menu
+
+    const configuredMenu = config.header_menu ?? [];
+    const configuredCollectionSlugs = new Set<string>();
+    for (const item of configuredMenu) {
+      const match = item.href
+        .trim()
+        .toLowerCase()
+        .match(/^\/collections\/([^/?#]+)/);
+      if (match?.[1]) {
+        configuredCollectionSlugs.add(match[1]);
+      }
+    }
+
+    const enabledItems = configuredMenu
       .filter((item) => item.enabled && item.label.trim().length > 0)
       .map((item) => ({
         label: item.label.trim(),
         href: safeClientHref(item.href, "/"),
+      }))
+      .filter((item) => isAllowedNavHref(item.href));
+
+    const extraActiveCategories = (config.collections ?? [])
+      .filter(
+        (col) => !configuredCollectionSlugs.has(col.slug.trim().toLowerCase())
+      )
+      .map((col) => ({
+        label: col.name,
+        href: `/collections/${col.slug}`,
       }));
-    return enabledItems.length > 0 ? enabledItems : PRIMARY_NAV_ITEMS;
+
+    if (enabledItems.length > 0) {
+      const exchangeIdx = enabledItems.findIndex((item) =>
+        item.href.startsWith("/exchange-and-returns")
+      );
+      if (extraActiveCategories.length > 0 && exchangeIdx >= 0) {
+        return [
+          ...enabledItems.slice(0, exchangeIdx),
+          ...extraActiveCategories,
+          ...enabledItems.slice(exchangeIdx),
+        ];
+      }
+      return [...enabledItems, ...extraActiveCategories];
+    }
+
+    return [
+      { label: "Home", href: "/" },
+      { label: "Collections", href: "/collections" },
+      ...(config.collections ?? []).map((col) => ({
+        label: col.name,
+        href: `/collections/${col.slug}`,
+      })),
+      { label: "Exchange & Return", href: "/exchange-and-returns" },
+    ];
   })();
 
   const rawLogo = config.loaded

@@ -25,8 +25,18 @@ import type {
   StoreConfig,
 } from "@/types/database";
 
+export interface StorefrontCollectionSummary {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string | null;
+  hero_image: string | null;
+  display_order: number;
+}
+
 export interface LiveStorefrontConfig {
   loaded: boolean;
+  collections: StorefrontCollectionSummary[];
   active_theme_id: SeasonalThemeId;
   announcement_text: string | null;
   hero_headline: string;
@@ -59,6 +69,7 @@ export interface LiveStorefrontConfig {
 
 const DEFAULT_LIVE_CONFIG: LiveStorefrontConfig = {
   loaded: false,
+  collections: [],
   active_theme_id: "default",
   announcement_text: null,
   hero_headline: "Woven in Gold. Draped in Heritage.",
@@ -208,6 +219,9 @@ export function StorefrontConfigProvider({
         ...prev,
         ...body,
         loaded: true,
+        collections: Array.isArray(body.collections)
+          ? body.collections
+          : prev.collections,
         whatsapp: body.whatsapp ?? prev.whatsapp,
         marketing: body.marketing ?? prev.marketing,
         payments: body.payments ?? prev.payments,

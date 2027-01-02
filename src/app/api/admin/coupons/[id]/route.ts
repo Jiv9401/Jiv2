@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDemoStoreMutable } from "@/lib/data/store";
-import { isValidProductOrCollectionId } from "@/lib/security/sanitize";
+import { getDemoStoreMutable, recordAdminActivity } from "@/lib/data/store";
+import { isValidProductOrCollectionId, isValidUuid } from "@/lib/security/sanitize";
 import {
   AdminCouponPatchSchema,
   formatZodError,
@@ -204,6 +204,109 @@ export async function PATCH(
     console.error("[admin/coupons/id] Unexpected error:", err);
     return NextResponse.json(
       { error: "Failed to update coupon." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await requireRole(["admin", "merchandiser"]);
+    const { id } = await context.params;
+
+    if (!isValidProductOrCollectionId(id)) {
+      return NextResponse.json(
+        { error: "Invalid coupon identifier." },
+        { status: 400 }
+      );
+    }
+
+    if (!isSupabaseConfigured()) {
+      const store = getDemoStoreMutable();
+      const idx = store.coupons.findIndex((c) => c.id === id);
+      if (idx === -1) {
+        return NextResponse.json({ error: "Coupon not found." }, { status: 404 });
+      }
+      const [removed] = store.coupons.splice(idx, 1);
+      await recordAdminActivity({
+        actor_email: session.email ?? "admin",
+        action: "coupon_deleted",
+        section: "coupons",
+        detail: `Deleted coupon ${removed.code}.`,
+      });
+      return NextResponse.json({ deleted: true, id });
+    }
+
+    if (!isValidUuid(id)) {
+      return NextResponse.json(
+        { error: "Invalid coupon UUID." },
+        { status: 400 }
+      );
+    }
+
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Supabase admin client is not configured." },
+        { status: 500 }
+      );
+    }
+
+    const { data: existing, error: fetchError } = await admin
+      .from("coupons")
+      .select("id, code")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (fetchError) {
+      return NextResponse.json(
+        { error: fetchError.message || "Failed to look up coupon." },
+        { status: 500 }
+      );
+    }
+    if (!existing) {
+      return NextResponse.json({ error: "Coupon not found." }, { status: 404 });
+    }
+
+    const { error: deleteError } = await admin
+      .from("coupons")
+      .delete()
+      .eq("id", id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: deleteError.message || "Failed to delete coupon." },
+        { status: 500 }
+      );
+    }
+
+    await recordAdminActivity({
+      actor_email: session.email ?? "admin",
+      action: "coupon_deleted",
+      section: "coupons",
+      detail: `Deleted coupon ${existing.code}.`,
+    });
+
+    return NextResponse.json({ deleted: true, id });
+  } catch (err) {
+    if (err instanceof Error && err.message === "UNAUTHORIZED_STAFF_ACCESS") {
+      return NextResponse.json(
+        { error: "Unauthorized staff access." },
+        { status: 401 }
+      );
+    }
+    if (err instanceof Error && err.message === "FORBIDDEN_ROLE") {
+      return NextResponse.json(
+        { error: "Forbidden: insufficient role permissions." },
+        { status: 403 }
+      );
+    }
+    console.error("[admin/coupons/id] Delete error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete coupon." },
       { status: 500 }
     );
   }

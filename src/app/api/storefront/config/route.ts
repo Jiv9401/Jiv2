@@ -1,4 +1,5 @@
 import { NextResponse, connection } from "next/server";
+import { getPublicCollections } from "@/lib/data/public-catalog";
 import { getSiteSettings } from "@/lib/data/store";
 import {
   sanitizeHref,
@@ -6,17 +7,42 @@ import {
   sanitizeSafeUrl,
 } from "@/lib/security/sanitize";
 
+const FALLBACK_POSTER_IMAGE =
+  "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85";
+
+function extractCollectionSlugFromHref(href: string): string | null {
+  const match = href
+    .trim()
+    .toLowerCase()
+    .match(/^\/collections\/([^/?#]+)/);
+  return match?.[1] ?? null;
+}
+
 export async function GET() {
   await connection();
   try {
-    const settings = await getSiteSettings();
+    const [settings, collections] = await Promise.all([
+      getSiteSettings(),
+      getPublicCollections(),
+    ]);
     const { store_config } = settings;
+    const activeSlugs = new Set(
+      collections.map((col) => col.slug.trim().toLowerCase())
+    );
+    const hasCollections = activeSlugs.size > 0;
+    const isAllowedHref = (href: string) => {
+      if (!hasCollections) return true;
+      const slug = extractCollectionSlugFromHref(href);
+      return !slug || activeSlugs.has(slug);
+    };
 
-    const sanitizedHeaderMenu = (store_config.header_menu ?? []).map((item) => ({
-      ...item,
-      label: sanitizePlainText(item.label ?? "", 60),
-      href: sanitizeHref(item.href ?? "") ?? "#",
-    }));
+    const sanitizedHeaderMenu = (store_config.header_menu ?? [])
+      .map((item) => ({
+        ...item,
+        label: sanitizePlainText(item.label ?? "", 60),
+        href: sanitizeHref(item.href ?? "") ?? "#",
+      }))
+      .filter((item) => isAllowedHref(item.href));
 
     const sanitizedFooterSocial = {
       instagram: sanitizeHref(store_config.footer_social?.instagram ?? "") ?? "",
@@ -25,7 +51,7 @@ export async function GET() {
       whatsapp: sanitizeHref(store_config.footer_social?.whatsapp ?? "") ?? "",
     };
 
-    const sanitizedPosters = (store_config.popular_categories ?? []).map(
+    const configuredPosters = (store_config.popular_categories ?? []).map(
       (poster) => ({
         ...poster,
         title: sanitizePlainText(poster.title ?? "", 80),
@@ -39,25 +65,77 @@ export async function GET() {
       })
     );
 
-    const sanitizedReels = (store_config.reels ?? []).map((reel) => ({
-      ...reel,
-      title: sanitizePlainText(reel.title ?? "", 120),
-      subtitle: sanitizePlainText(reel.subtitle ?? "", 200),
-      imageUrl:
-        sanitizeSafeUrl(reel.imageUrl ?? "", {
-          allowRelative: true,
-          allowHttpInDev: false,
-        }) ?? "",
-      videoUrl: reel.videoUrl
-        ? sanitizeSafeUrl(reel.videoUrl, {
+    const configuredPosterSlugs = new Set(
+      configuredPosters
+        .map((poster) => extractCollectionSlugFromHref(poster.href))
+        .filter((slug): slug is string => Boolean(slug))
+    );
+
+    const sanitizedPosters = configuredPosters.filter((poster) =>
+      isAllowedHref(poster.href)
+    );
+
+    for (const col of collections) {
+      const slug = col.slug.trim().toLowerCase();
+      if (!configuredPosterSlugs.has(slug)) {
+        sanitizedPosters.push({
+          id: `cat-${slug}`,
+          title: sanitizePlainText(col.name, 80),
+          subtitle: sanitizePlainText(
+            col.subtitle || "Curated Handloom Edit",
+            120
+          ),
+          frameTint: "#F3EADD",
+          href: `/collections/${slug}`,
+          imageUrl:
+            sanitizeSafeUrl(col.hero_image || FALLBACK_POSTER_IMAGE, {
+              allowRelative: true,
+              allowHttpInDev: false,
+            }) ?? FALLBACK_POSTER_IMAGE,
+          enabled: true,
+          order: col.display_order ?? sanitizedPosters.length + 1,
+        });
+      }
+    }
+
+    const sanitizedReels = (store_config.reels ?? [])
+      .filter((reel) => {
+        if (!hasCollections) return true;
+        const slug = reel.collectionSlug?.trim().toLowerCase();
+        return !slug || activeSlugs.has(slug);
+      })
+      .map((reel) => ({
+        ...reel,
+        title: sanitizePlainText(reel.title ?? "", 120),
+        subtitle: sanitizePlainText(reel.subtitle ?? "", 200),
+        imageUrl:
+          sanitizeSafeUrl(reel.imageUrl ?? "", {
             allowRelative: true,
             allowHttpInDev: false,
-          })
-        : null,
-    }));
+          }) ?? "",
+        videoUrl: reel.videoUrl
+          ? sanitizeSafeUrl(reel.videoUrl, {
+              allowRelative: true,
+              allowHttpInDev: false,
+            })
+          : null,
+      }));
 
     return NextResponse.json(
       {
+        collections: collections.map((col) => ({
+          id: col.id,
+          slug: col.slug,
+          name: sanitizePlainText(col.name, 80),
+          subtitle: col.subtitle ? sanitizePlainText(col.subtitle, 160) : null,
+          hero_image: col.hero_image
+            ? sanitizeSafeUrl(col.hero_image, {
+                allowRelative: true,
+                allowHttpInDev: false,
+              })
+            : null,
+          display_order: col.display_order ?? 0,
+        })),
         active_theme_id: settings.active_theme_id,
         announcement_text: settings.announcement_text,
         hero_headline: settings.hero_headline,

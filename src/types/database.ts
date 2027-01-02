@@ -511,3 +511,21 @@ export interface AdminActivityLog {
   detail: string;
   created_at: string;
 }
+
+export interface SignedInCustomerRecord {
+  id: string;
+  user_id: string | null;
+  phone_e164: string;
+  phone_last10: string;
+  email: string | null;
+  full_name: string | null;
+  auth_channel: "sms" | "email";
+  phone_verified: boolean;
+  email_verified: boolean;
+  saved_address: ShippingAddress | null;
+  status: "active" | "signed_out";
+  sign_in_count: number;
+  first_signed_in_at: string;
+  last_signed_in_at: string;
+  signed_out_at: string | null;
+}

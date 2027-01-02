@@ -104,15 +104,64 @@ export function HomeSectionsRenderer({
       ? config.home_sections
       : initialSettings.store_config?.home_sections ?? [];
 
-  const posters =
+  const activeCollections =
+    config.loaded && config.collections.length > 0
+      ? config.collections
+      : collections;
+
+  const activeCollectionSlugs = new Set(
+    activeCollections.map((col) => col.slug.trim().toLowerCase())
+  );
+
+  const rawPosters =
     config.loaded && config.popular_categories?.length
       ? config.popular_categories
       : initialSettings.store_config?.popular_categories ?? [];
 
-  const reels =
+  const posters = (() => {
+    if (activeCollectionSlugs.size === 0) return rawPosters;
+    const configuredSlugs = new Set<string>();
+    const filtered = rawPosters.filter((poster) => {
+      const m = poster.href
+        .trim()
+        .toLowerCase()
+        .match(/^\/collections\/([^/?#]+)/);
+      if (!m?.[1]) return true;
+      configuredSlugs.add(m[1]);
+      return activeCollectionSlugs.has(m[1]);
+    });
+    for (const col of activeCollections) {
+      const slug = col.slug.trim().toLowerCase();
+      if (!configuredSlugs.has(slug)) {
+        filtered.push({
+          id: `cat-${slug}`,
+          title: col.name,
+          subtitle: col.subtitle || "Curated Handloom Edit",
+          frameTint: "#F3EADD",
+          href: `/collections/${slug}`,
+          imageUrl:
+            col.hero_image ||
+            "https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1000&q=85",
+          enabled: true,
+          order: col.display_order ?? filtered.length + 1,
+        });
+      }
+    }
+    return filtered;
+  })();
+
+  const rawReels =
     config.loaded && config.reels?.length
       ? config.reels
       : initialSettings.store_config?.reels ?? [];
+
+  const reels =
+    activeCollectionSlugs.size === 0
+      ? rawReels
+      : rawReels.filter((reel) => {
+          const slug = reel.collectionSlug?.trim().toLowerCase();
+          return !slug || activeCollectionSlugs.has(slug);
+        });
 
   const effectiveSettings: SiteSettings = config.loaded
     ? {
@@ -151,7 +200,11 @@ export function HomeSectionsRenderer({
                 key={section.id}
                 settings={effectiveSettings}
                 collectionsHref="/collections"
-                bridalHref="/collections/bridal"
+                bridalHref={
+                  activeCollections[0]
+                    ? `/collections/${activeCollections[0].slug}`
+                    : "/collections"
+                }
               />
             );
           case "ticker":

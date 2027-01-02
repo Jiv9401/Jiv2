@@ -68,7 +68,7 @@ function renderHighlightedHeadline(headline: string) {
 export function HeroReveal({
   settings,
   collectionsHref = "/collections",
-  bridalHref = "/collections/bridal",
+  bridalHref = "/collections",
 }: HeroRevealProps) {
   const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
@@ -274,16 +274,30 @@ export function HeroReveal({
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="jiv-shimmer-btn min-h-[44px] w-full border-[#F3D3AD]/55 bg-[#461D28]/65 px-8 font-bold text-[#F8EDDA] backdrop-blur-md hover:border-[#F8EDDA] hover:bg-[#682D3D] hover:text-white sm:w-auto"
-              onClick={() => handleNavigate(bridalHref)}
-            >
-              <Sparkles className="h-4 w-4 text-[#F3D3AD]" />
-              <span>Bridal Trousseau</span>
-            </Button>
+            {(() => {
+              const primaryCollection =
+                config.loaded && (config.collections?.length ?? 0) > 0
+                  ? config.collections[0]
+                  : null;
+              const secondaryHref = primaryCollection
+                ? `/collections/${primaryCollection.slug}`
+                : bridalHref;
+              const secondaryLabel = primaryCollection
+                ? primaryCollection.name
+                : "Signature Weaves";
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="jiv-shimmer-btn min-h-[44px] w-full border-[#F3D3AD]/55 bg-[#461D28]/65 px-8 font-bold text-[#F8EDDA] backdrop-blur-md hover:border-[#F8EDDA] hover:bg-[#682D3D] hover:text-white sm:w-auto"
+                  onClick={() => handleNavigate(secondaryHref)}
+                >
+                  <Sparkles className="h-4 w-4 text-[#F3D3AD]" />
+                  <span>{secondaryLabel}</span>
+                </Button>
+              );
+            })()}
           </motion.div>
         </motion.div>
       </div>

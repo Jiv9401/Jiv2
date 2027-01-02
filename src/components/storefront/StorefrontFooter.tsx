@@ -13,18 +13,14 @@ import {
 } from "@/lib/security/client-url";
 
 const COLLECTION_LINKS = [
-  { label: "Collections", href: "/collections" },
-  { label: "Bridal Trousseau", href: "/collections/bridal" },
-  { label: "Kadhua Banarasi", href: "/collections/banarasi" },
-  { label: "Temple Kanjeevaram", href: "/collections/kanjeevaram" },
-  { label: "Hand-Painted Organza", href: "/collections/organza" },
+  { label: "All Collections", href: "/collections" },
 ];
 
 const ATELIER_SERVICES = [
   { label: "My Account & Orders", href: "/account" },
   { label: "Track Order", href: "/track-order" },
   { label: "Exchange & Return", href: "/exchange-and-returns" },
-  { label: "Bespoke Bridal Appointment", href: "/collections/bridal" },
+  { label: "Explore Curated Collections", href: "/collections" },
   { label: "Fall, Pico & Blouse Tailoring", href: "/collections" },
 ];
 
@@ -160,6 +156,17 @@ export function StorefrontFooter() {
     }
   };
 
+  const collectionLinks =
+    config.loaded && (config.collections?.length ?? 0) > 0
+      ? [
+          { label: "All Collections", href: "/collections" },
+          ...config.collections.map((col) => ({
+            label: col.name,
+            href: `/collections/${col.slug}`,
+          })),
+        ]
+      : COLLECTION_LINKS;
+
   return (
     <footer
       data-seasonal-theme={activePlugin.id}
@@ -227,7 +234,7 @@ export function StorefrontFooter() {
               Curated Weaves
             </h2>
             <ul className="space-y-0.5 text-sm text-[#E9D9CF]">
-              {COLLECTION_LINKS.map((link) => (
+              {collectionLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
