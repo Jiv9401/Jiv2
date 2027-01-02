@@ -16,6 +16,8 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "https", hostname: "images.unsplash.com" },
   { protocol: "https", hostname: "*.supabase.co" },
   { protocol: "https", hostname: "res.cloudinary.com" },
+  { protocol: "https", hostname: "jivfashion.com" },
+  { protocol: "https", hostname: "www.jivfashion.com" },
   ...(supabaseHostname &&
   supabaseHostname !== "images.unsplash.com" &&
   supabaseHostname !== "res.cloudinary.com" &&

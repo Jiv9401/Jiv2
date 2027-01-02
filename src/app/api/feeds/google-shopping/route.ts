@@ -25,7 +25,7 @@ function resolveSiteOrigin(request: NextRequest): string {
 
   // Never trust unvalidated Host headers in production
   if (process.env.NODE_ENV === "production") {
-    return "https://jivfashion.in";
+    return "https://jivfashion.com";
   }
 
   const requestOrigin = new URL(request.url).origin;
@@ -36,7 +36,7 @@ function resolveSiteOrigin(request: NextRequest): string {
   return (
     safeRequestOrigin
       ? new URL(safeRequestOrigin).origin
-      : "https://jivfashion.in"
+      : "https://jivfashion.com"
   ).replace(/\/+$/, "");
 }
 

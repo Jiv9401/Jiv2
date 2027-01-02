@@ -106,7 +106,7 @@ export function StorefrontFooter() {
       ? profile.support_email.trim()
       : config.loaded && config.exchange_policy.support_email?.trim()
         ? config.exchange_policy.support_email.trim()
-        : "concierge@jivfashion.in";
+        : "concierge@jivfashion.com";
   const gstin = config.loaded && profile?.gstin?.trim() ? profile.gstin.trim() : "";
   const copyrightText =
     config.loaded && profile?.copyright_text?.trim()
@@ -282,7 +282,7 @@ export function StorefrontFooter() {
                 <p className="flex items-start gap-2">
                   <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F3D3AD]" aria-hidden="true" />
                   <a
-                    href={safeEmailHref(supportEmail, "mailto:concierge@jivfashion.in")}
+                    href={safeEmailHref(supportEmail, "mailto:concierge@jivfashion.com")}
                     className="[overflow-wrap:anywhere] transition-colors hover:text-[#F3D3AD]"
                   >
                     {supportEmail}

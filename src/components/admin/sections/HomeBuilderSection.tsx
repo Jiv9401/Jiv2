@@ -380,7 +380,7 @@ export function AdminHomeBuilderSection({
     const cleanedEmail =
       policy.support_email.trim() ||
       settings.store_config.store_profile?.support_email?.trim() ||
-      "concierge@jivfashion.in";
+      "concierge@jivfashion.com";
     const cleanedPhone =
       policy.support_whatsapp.trim() ||
       settings.store_config.store_profile?.support_phone?.trim() ||

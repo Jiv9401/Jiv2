@@ -58,7 +58,7 @@ export function ExchangeReturnPolicyView({
   const resolvedSupportEmail =
     policy.support_email?.trim() ||
     (config.loaded ? config.store_profile?.support_email?.trim() : "") ||
-    "concierge@jivfashion.in";
+    "concierge@jivfashion.com";
   const resolvedAddress =
     config.loaded && config.store_profile?.address_line?.trim()
       ? config.store_profile.address_line.trim()
@@ -74,7 +74,7 @@ export function ExchangeReturnPolicyView({
   );
   const baseEmailHref = safeEmailHref(
     resolvedSupportEmail,
-    "mailto:concierge@jivfashion.in"
+    "mailto:concierge@jivfashion.com"
   );
   const supportEmailHref = safeClientHref(
     `${baseEmailHref}?subject=${encodeURIComponent(

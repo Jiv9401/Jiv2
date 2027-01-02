@@ -290,7 +290,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     address_line: "Kala Ghoda Flagship, Fort, Mumbai & Chowk Guild, Varanasi",
     city_state: "Mumbai, Maharashtra",
     pincode: "400001",
-    support_email: "concierge@jivfashion.in",
+    support_email: "concierge@jivfashion.com",
     support_phone: "+91 98200 11223",
     business_hours: "10:30 AM – 7:30 PM IST",
     copyright_text:
