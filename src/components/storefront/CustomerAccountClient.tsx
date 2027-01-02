@@ -53,6 +53,13 @@ interface SessionApiResponse {
   customer: CustomerSessionProfile | null;
   currentOrders: Order[];
   previousOrders: Order[];
+  authCapabilities?: {
+    smsOtpAvailable: boolean;
+    smsProvider?: string;
+    smsProviderLabel?: string;
+    emailOtpAvailable: boolean;
+    emailProvider?: string;
+  };
   demoMode?: boolean;
   error?: string;
 }
@@ -234,6 +241,7 @@ export function CustomerAccountClient() {
 
   // OTP Login Flow
   const [authChannel, setAuthChannel] = useState<"sms" | "email">("sms");
+  const [smsOtpAvailable, setSmsOtpAvailable] = useState<boolean>(true);
   const [otpStep, setOtpStep] = useState<"phone" | "verify">("phone");
   const [phoneInput, setPhoneInput] = useState("");
   const [emailInput, setEmailInput] = useState("");
@@ -266,6 +274,17 @@ export function CustomerAccountClient() {
         cache: "no-store",
       });
       const data = (await res.json()) as SessionApiResponse;
+
+      if (data.authCapabilities) {
+        setSmsOtpAvailable(data.authCapabilities.smsOtpAvailable);
+        if (
+          !data.authenticated &&
+          !data.authCapabilities.smsOtpAvailable &&
+          data.authCapabilities.emailOtpAvailable
+        ) {
+          setAuthChannel("email");
+        }
+      }
 
       if (res.ok && data.authenticated && data.customer) {
         const nextCurrent = Array.isArray(data.currentOrders)
@@ -601,9 +620,9 @@ export function CustomerAccountClient() {
               My Account &amp; Orders
             </h1>
             <p className="mx-auto mt-2.5 max-w-xl text-xs leading-relaxed text-[#F3EADD]/85 sm:text-sm">
-              Sign in effortlessly with your 10-digit Indian mobile number to
-              track heirloom saree dispatches, download GST tax invoices, and
-              save your delivery address.
+              Sign in via Mobile OTP or Email OTP to track heirloom saree
+              dispatches, download GST tax invoices, and save your delivery
+              address.
             </p>
           </div>
         </section>
@@ -672,6 +691,23 @@ export function CustomerAccountClient() {
                 >
                   Email OTP
                 </button>
+              </div>
+            ) : null}
+
+            {otpStep === "phone" && !smsOtpAvailable && authChannel === "sms" ? (
+              <div className="mt-4 flex items-start gap-2.5 border border-[#874E2B]/40 bg-[#F3EADD]/80 px-3.5 py-3 text-xs text-[#31121B]">
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#874E2B]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5 leading-relaxed">
+                  <p className="font-semibold text-[#461D28]">
+                    SMS OTP gateway is awaiting activation.
+                  </p>
+                  <p className="text-[#695B53]">
+                    Switch to <strong>Email OTP</strong> above to sign in right now and access your orders &amp; GST invoices.
+                  </p>
+                </div>
               </div>
             ) : null}
 

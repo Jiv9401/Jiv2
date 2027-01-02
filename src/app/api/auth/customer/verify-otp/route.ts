@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  resolveSmsOtpProvider,
+  verifyTwilioVerifyCode,
+} from "@/lib/auth/customer-otp-providers";
+import {
   checkOtpVerifyLockout,
   clearOtpChallengeCookie,
   extractPhoneLast10,
@@ -207,17 +211,32 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const hasDirectSmsGateway = Boolean(
-    (process.env.MSG91_AUTH_KEY?.trim() &&
-      process.env.MSG91_TEMPLATE_ID?.trim()) ||
-      process.env.FAST2SMS_API_KEY?.trim()
-  );
-
+  const smsStatus = await resolveSmsOtpProvider();
   let userId: string | null = null;
   let supabaseEmail: string | null = null;
   let supabaseFullName: string | null = null;
 
-  if (hasDirectSmsGateway) {
+  if (smsStatus.provider === "twilio_verify") {
+    const ok = await verifyTwilioVerifyCode({
+      e164: normalized.e164,
+      otp,
+    });
+    if (!ok) {
+      const failure = recordOtpVerifyFailure(normalized.last10);
+      return NextResponse.json(
+        {
+          verified: false,
+          error: "Invalid or expired OTP.",
+          remainingAttempts: failure.remainingAttempts,
+        },
+        { status: failure.locked ? 429 : 401 }
+      );
+    }
+    resetOtpVerifyAttempts(normalized.last10);
+  } else if (
+    smsStatus.provider !== "none" &&
+    smsStatus.provider !== "supabase_phone"
+  ) {
     const ok = await verifyOtpChallengeCookie(normalized.last10, otp);
     if (!ok) {
       return NextResponse.json(
@@ -226,22 +245,7 @@ export async function POST(request: NextRequest) {
       );
     }
     await clearOtpChallengeCookie();
-  } else {
-    const useSupabasePhoneOtp =
-      isSupabaseConfigured() &&
-      process.env.ENABLE_SUPABASE_PHONE_OTP === "true";
-
-    if (!useSupabasePhoneOtp) {
-      return NextResponse.json(
-        {
-          verified: false,
-          error:
-            "Live SMS OTP service is not configured. Configure MSG91 / Fast2SMS or Supabase Phone Auth.",
-        },
-        { status: 503 }
-      );
-    }
-
+  } else if (smsStatus.provider === "supabase_phone") {
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
       return NextResponse.json(
@@ -258,29 +262,13 @@ export async function POST(request: NextRequest) {
 
     if (error || !data.user) {
       const failure = recordOtpVerifyFailure(normalized.last10);
-      if (failure.locked) {
-        return NextResponse.json(
-          {
-            verified: false,
-            error: `Too many failed OTP attempts. Please try again in ${failure.retryAfterSeconds} seconds.`,
-            retryAfterSeconds: failure.retryAfterSeconds,
-          },
-          {
-            status: 429,
-            headers: {
-              "Retry-After": String(failure.retryAfterSeconds),
-            },
-          }
-        );
-      }
-
       return NextResponse.json(
         {
           verified: false,
           error: error?.message || "Invalid or expired OTP.",
           remainingAttempts: failure.remainingAttempts,
         },
-        { status: 401 }
+        { status: failure.locked ? 429 : 401 }
       );
     }
 
@@ -288,6 +276,15 @@ export async function POST(request: NextRequest) {
     userId = data.user.id;
     supabaseEmail = pickTrimmedString(data.user.email)?.toLowerCase() ?? null;
     supabaseFullName = pickTrimmedString(data.user.user_metadata?.full_name);
+  } else {
+    return NextResponse.json(
+      {
+        verified: false,
+        error:
+          "Live SMS OTP service is not configured yet. Please sign in with Email OTP.",
+      },
+      { status: 503 }
+    );
   }
 
   const rawEmail = pickTrimmedString(parsed.data.email)?.toLowerCase() ?? null;

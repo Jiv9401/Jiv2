@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCustomerAuthCapabilities } from "@/lib/auth/customer-otp-providers";
 import {
   clearCustomerSessionCookie,
   clearOtpChallengeCookie,
@@ -73,7 +74,10 @@ function sanitizeOrderForCustomer(order: Order) {
 }
 
 export async function GET() {
-  const session = await getCustomerSessionFromCookies();
+  const [session, authCapabilities] = await Promise.all([
+    getCustomerSessionFromCookies(),
+    getCustomerAuthCapabilities(),
+  ]);
 
   if (!session) {
     return NextResponse.json({
@@ -81,6 +85,7 @@ export async function GET() {
       customer: null,
       currentOrders: [],
       previousOrders: [],
+      authCapabilities,
     });
   }
 
@@ -114,6 +119,7 @@ export async function GET() {
     },
     currentOrders,
     previousOrders,
+    authCapabilities,
   });
 }
 

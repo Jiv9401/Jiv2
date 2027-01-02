@@ -276,12 +276,12 @@ export function StorefrontHeader({
             <Search className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
 
-          {/* Account Link (hidden on narrow mobile top bar to prevent 375px clipping) */}
+          {/* Account Link */}
           <Link
             href="/account"
             aria-label="My Account & Orders"
             className={cn(
-              "hidden h-11 w-11 items-center justify-center transition-colors hover:bg-[#F3EADD] hover:text-[#461D28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B] sm:inline-flex",
+              "inline-flex h-10 w-10 items-center justify-center transition-colors hover:bg-[#F3EADD] hover:text-[#461D28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#874E2B] sm:h-11 sm:w-11",
               isNavItemActive(currentPath, "/account")
                 ? "bg-[#F3EADD] text-[#461D28]"
                 : "text-[#2D2020]"

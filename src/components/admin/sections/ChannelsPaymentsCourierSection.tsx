@@ -755,6 +755,65 @@ export function AdminPaymentsCodSection({
                 label="Ask customers to confirm COD orders on WhatsApp"
                 description="Mark COD orders as pending confirmation and prompt shoppers to verify via WhatsApp."
               />
+
+              {/* Live Customer OTP & Sign-In Gateway Status */}
+              {data.authCapabilities ? (
+                <div className="space-y-2 border border-[#E7DED2] bg-[#FCF9F3] p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold tracking-[0.1em] text-[#461D28] uppercase">
+                      Customer OTP Gateway Status
+                    </span>
+                    <span
+                      className={cn(
+                        "px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase",
+                        data.authCapabilities.smsOtpAvailable
+                          ? "bg-[#461D28] text-[#F8EDDA]"
+                          : "border border-[#8C4A30] bg-white text-[#8C4A30]"
+                      )}
+                    >
+                      SMS:{" "}
+                      {data.authCapabilities.smsOtpAvailable
+                        ? data.authCapabilities.smsProviderLabel
+                        : "Not Connected"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#695B53]">
+                    Email OTP Sign-In:{" "}
+                    <strong className="text-[#2D2020]">
+                      {data.authCapabilities.emailOtpAvailable
+                        ? `Active (${data.authCapabilities.emailProvider})`
+                        : "Not Connected"}
+                    </strong>
+                    . For Mobile SMS OTP, add one of these in{" "}
+                    <code className="bg-white px-1 font-mono text-[10px] text-[#461D28]">
+                      Vercel Env Vars
+                    </code>
+                    :{" "}
+                    <code className="bg-white px-1 font-mono text-[10px]">
+                      TWOFACTOR_API_KEY
+                    </code>
+                    ,{" "}
+                    <code className="bg-white px-1 font-mono text-[10px]">
+                      FAST2SMS_API_KEY
+                    </code>
+                    ,{" "}
+                    <code className="bg-white px-1 font-mono text-[10px]">
+                      MSG91_AUTH_KEY
+                    </code>
+                    , or{" "}
+                    <code className="bg-white px-1 font-mono text-[10px]">
+                      TWILIO_ACCOUNT_SID
+                    </code>
+                    .
+                  </p>
+                  {payments.cod_otp_required &&
+                  !data.authCapabilities.smsOtpAvailable ? (
+                    <p className="border border-[#8C4A30]/50 bg-white px-2.5 py-2 text-[11px] font-medium text-[#8C4A30]">
+                      Heads up: &ldquo;COD Safety: OTP at checkout&rdquo; is ON while SMS OTP is not connected — turn COD OTP OFF until an SMS key is added so COD shoppers can place orders cleanly.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </Card>
         </div>

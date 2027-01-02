@@ -21,6 +21,7 @@ import {
   getSiteSettings,
   getStaffProfiles,
 } from "@/lib/data/store";
+import { getCustomerAuthCapabilities } from "@/lib/auth/customer-otp-providers";
 import { requireRole } from "@/lib/supabase/auth";
 
 export async function GET(request: NextRequest) {
@@ -60,6 +61,7 @@ export async function GET(request: NextRequest) {
       activityLogs,
       staffProfiles,
       dbHealth,
+      authCapabilities,
     ] = await Promise.all([
       getOrders(),
       getLedgerEntries(),
@@ -77,6 +79,7 @@ export async function GET(request: NextRequest) {
       getActivityLogs(),
       getStaffProfiles(),
       checkDatabaseHealth(),
+      getCustomerAuthCapabilities(),
     ]);
 
     const payload = buildAdminDashboardPayload({
@@ -97,6 +100,7 @@ export async function GET(request: NextRequest) {
       activityLogs,
       staffProfiles,
       dbHealth,
+      authCapabilities,
       mode: session.mode,
       user: {
         id: session.userId,

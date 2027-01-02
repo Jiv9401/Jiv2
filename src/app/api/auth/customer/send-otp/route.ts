@@ -1,6 +1,10 @@
 import { randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  resolveSmsOtpProvider,
+  sendDirectSmsOrWhatsAppOtp,
+} from "@/lib/auth/customer-otp-providers";
+import {
   checkOtpSendRateLimit,
   normalizeIndianPhone,
   recordOtpSent,
@@ -19,71 +23,6 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function generateSixDigitOtp(): string {
   return String(randomInt(100000, 1000000));
-}
-
-async function sendSmsViaMsg91(params: {
-  last10: string;
-  otp: string;
-}): Promise<void> {
-  const authKey = process.env.MSG91_AUTH_KEY!.trim();
-  const templateId = process.env.MSG91_TEMPLATE_ID!.trim();
-
-  const res = await fetch("https://control.msg91.com/api/v5/otp", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      authkey: authKey,
-    },
-    body: JSON.stringify({
-      template_id: templateId,
-      mobile: `91${params.last10}`,
-      otp: params.otp,
-    }),
-    cache: "no-store",
-  });
-
-  const data = (await res.json().catch(() => null)) as {
-    type?: string;
-    message?: string;
-  } | null;
-
-  if (!res.ok || data?.type === "error") {
-    throw new Error(data?.message || `MSG91 SMS OTP failed (${res.status}).`);
-  }
-}
-
-async function sendSmsViaFast2Sms(params: {
-  last10: string;
-  otp: string;
-}): Promise<void> {
-  const apiKey = process.env.FAST2SMS_API_KEY!.trim();
-  const route = process.env.FAST2SMS_ROUTE?.trim() || "otp";
-
-  const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-    method: "POST",
-    headers: {
-      authorization: apiKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      route,
-      variables_values: params.otp,
-      numbers: params.last10,
-    }),
-    cache: "no-store",
-  });
-
-  const data = (await res.json().catch(() => null)) as {
-    return?: boolean;
-    message?: string | string[];
-  } | null;
-
-  if (!res.ok || data?.return === false) {
-    const msg = Array.isArray(data?.message)
-      ? data?.message.join(" ")
-      : data?.message;
-    throw new Error(msg || `Fast2SMS OTP delivery failed (${res.status}).`);
-  }
 }
 
 export async function POST(request: NextRequest) {
@@ -190,7 +129,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 2. Mobile SMS OTP Channel (MSG91 -> Fast2SMS -> Supabase Phone Auth)
+  // 2. Mobile SMS OTP Channel (MSG91 / 2Factor / Fast2SMS / Twilio / WhatsApp Cloud / Supabase Phone)
   const normalized = normalizeIndianPhone(parsed.data.phone ?? "");
   if (!normalized.valid) {
     return NextResponse.json(
@@ -215,26 +154,31 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const hasMsg91 = Boolean(
-    process.env.MSG91_AUTH_KEY?.trim() && process.env.MSG91_TEMPLATE_ID?.trim()
-  );
-  const hasFast2Sms = Boolean(process.env.FAST2SMS_API_KEY?.trim());
+  const smsStatus = await resolveSmsOtpProvider();
 
-  if (hasMsg91 || hasFast2Sms) {
+  if (
+    smsStatus.provider !== "none" &&
+    smsStatus.provider !== "supabase_phone"
+  ) {
     const otp = generateSixDigitOtp();
     try {
-      if (hasMsg91) {
-        await sendSmsViaMsg91({ last10: normalized.last10, otp });
+      await sendDirectSmsOrWhatsAppOtp({
+        provider: smsStatus.provider,
+        last10: normalized.last10,
+        e164: normalized.e164,
+        otp,
+      });
+      if (smsStatus.provider === "twilio_verify") {
+        recordOtpSent(normalized.last10);
       } else {
-        await sendSmsViaFast2Sms({ last10: normalized.last10, otp });
+        await setOtpChallengeCookie(normalized.e164, normalized.last10, otp);
       }
-      await setOtpChallengeCookie(normalized.e164, normalized.last10, otp);
       return NextResponse.json({
         sent: true,
         channel: "sms",
         phoneE164: normalized.e164,
         last10: normalized.last10,
-        delivery: hasMsg91 ? "msg91" : "fast2sms",
+        delivery: smsStatus.provider,
         demoMode: false,
       });
     } catch (err) {
@@ -244,21 +188,18 @@ export async function POST(request: NextRequest) {
           error:
             err instanceof Error
               ? err.message
-              : "Unable to send SMS OTP. Please verify your SMS gateway credentials or use Email OTP.",
+              : "Unable to send SMS OTP. Check your SMS gateway keys or use Email OTP.",
         },
         { status: 502 }
       );
     }
   }
 
-  const useSupabasePhoneOtp =
-    isSupabaseConfigured() && process.env.ENABLE_SUPABASE_PHONE_OTP === "true";
-
-  if (!useSupabasePhoneOtp) {
+  if (smsStatus.provider !== "supabase_phone") {
     return NextResponse.json(
       {
         error:
-          "SMS OTP provider is not configured yet. Configure MSG91 / Fast2SMS or Supabase Phone Auth (Twilio), or sign in using Email OTP.",
+          "Mobile SMS OTP requires an active SMS provider (MSG91, 2Factor, Fast2SMS, Twilio, or Supabase Phone Auth). Switch to Email OTP above to sign in right away.",
       },
       { status: 503 }
     );
@@ -285,7 +226,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         error: isProviderDisabled
-          ? "Mobile SMS OTP requires an active SMS provider (Twilio in Supabase Auth -> Providers -> Phone, or MSG91 / Fast2SMS in env). Meanwhile, switch to Email OTP above to sign in right away."
+          ? "Mobile SMS OTP provider is currently disabled in Supabase. Use Email OTP above to sign in right away, or add Twilio / MSG91 / 2Factor / Fast2SMS keys in Vercel."
           : error.message || "Unable to send OTP via SMS.",
       },
       { status: isProviderDisabled ? 503 : 400 }
@@ -299,7 +240,7 @@ export async function POST(request: NextRequest) {
     channel: "sms",
     phoneE164: normalized.e164,
     last10: normalized.last10,
-    delivery: "supabase",
+    delivery: "supabase_phone",
     demoMode: false,
   });
 }

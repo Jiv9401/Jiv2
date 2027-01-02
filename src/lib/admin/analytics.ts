@@ -1,3 +1,4 @@
+import type { CustomerAuthCapabilities } from "@/lib/auth/customer-otp-providers";
 import { extractPhoneLast10 } from "@/lib/auth/customer-session";
 import type { DatabaseHealthStatus } from "@/lib/supabase/errors";
 import type {
@@ -245,6 +246,7 @@ export interface AdminDashboardPayload {
   activityLogs: AdminActivityLog[];
   staffProfiles: Profile[];
   dbHealth?: DatabaseHealthStatus;
+  authCapabilities?: CustomerAuthCapabilities;
 }
 
 export interface BuildAdminDashboardInput {
@@ -267,6 +269,7 @@ export interface BuildAdminDashboardInput {
   activityLogs?: AdminActivityLog[];
   staffProfiles?: Profile[];
   dbHealth?: DatabaseHealthStatus;
+  authCapabilities?: CustomerAuthCapabilities;
 }
 
 export function parseAnalyticsWindowDays(
@@ -1216,5 +1219,6 @@ export function buildAdminDashboardPayload(
     activityLogs: input.activityLogs ?? [],
     staffProfiles: input.staffProfiles ?? [],
     dbHealth: input.dbHealth,
+    authCapabilities: input.authCapabilities,
   };
 }
